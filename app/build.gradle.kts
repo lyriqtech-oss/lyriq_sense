@@ -22,6 +22,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    packaging {
+        resources.excludes += listOf("META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties")
+    }
 }
 
 dependencies {
@@ -30,4 +33,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
+    implementation("com.hivemq:hivemq-mqtt-client:1.4.2")
 }
