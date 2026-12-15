@@ -7,7 +7,7 @@ Aplicativo Android nativo para descoberta e monitoramento de sensores acessívei
 - Descoberta dinâmica do SensorManager, incluindo sensores do fabricante expostos ao aplicativo.
 - Leitura do sensor selecionado com valores, precisão e frequência efetiva.
 - GPS em tempo real, quando autorizado e disponível, com latitude, longitude, altitude, velocidade e precisão.\n- Publicação MQTT 5 com TLS dos sensores contínuos, GPS, satélites GNSS, medições GNSS brutas/NMEA e metadados de hardware, enquanto o app está aberto.
-- Contagem de satélites GNSS visíveis e usados na posição; mensagens por satélite com SVID, constelação, azimute, elevação e C/N0.\n- Descoberta de câmeras via Camera2, prévia e fotografia JPEG via CameraX; fotos permanecem privadas no aparelho.\n- Nível RMS/pico relativo do microfone com autorização explícita, leitura de tags NFC, status Bluetooth e detalhes da conexão Wi-Fi autorizados, bateria e identificação do aparelho.
+- Contagem de satélites GNSS visíveis e usados na posição; mensagens por satélite com SVID, constelação, azimute, elevação e C/N0.\n- Descoberta de câmeras via Camera2, prévia, fotografia JPEG e vídeo MP4 sem áudio via CameraX; mídia permanece privada no aparelho até exportação pelo seletor Android.\n- Nível RMS/pico relativo do microfone com autorização explícita, leitura de tags NFC, status Bluetooth e detalhes da conexão Wi-Fi autorizados, bateria e identificação do aparelho.
 - Sessões CSV em armazenamento privado do aplicativo com amostras do sensor selecionado e posições GPS.
 - Exportação de sessões finalizadas por meio do seletor de arquivos do Android.
 
@@ -54,4 +54,4 @@ O build debug passou no GitHub Actions em 15/12/2026 (Android SDK 36). O APK est
 
 ## Próximas etapas na ordem do escopo
 
-Sky plot, trajetória e formatos GPX/KML; vídeo, streaming de frames, WAV/FFT, varredura BLE e Wi-Fi, NDEF, rede celular, UWB, sessões multimodais, gráficos e reprodução. Diagnósticos iniciais não equivalem aos módulos completos do documento. Cada módulo será acrescentado conforme as capacidades reais do dispositivo.
+Mapa offline, persistência de trajetos, streaming de frames, WAV/FFT, GATT, NDEF, UWB, sessões multimodais, gráficos avançados e reprodução. Diagnósticos iniciais não equivalem aos módulos completos do documento. Cada módulo será acrescentado conforme as capacidades reais do dispositivo.
