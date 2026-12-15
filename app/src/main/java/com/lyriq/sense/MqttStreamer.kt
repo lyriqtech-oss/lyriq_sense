@@ -156,7 +156,8 @@ class MqttStreamer(context: Context, private val onStatus: (String) -> Unit) {
     private fun savePending(item: Pair<String, String>) {
         if (item.first.endsWith("/camera_frame") || item.first.endsWith("/camera_media")) return
         try {
-            if (!spool.enqueue(destination, item.first, item.second)) dropped.incrementAndGet()
+            val lost = spool.enqueue(destination, item.first, item.second)
+            if (lost < 0) dropped.incrementAndGet() else if (lost > 0) dropped.addAndGet(lost.toLong())
         } catch (_: Exception) { dropped.incrementAndGet() }
     }
 
