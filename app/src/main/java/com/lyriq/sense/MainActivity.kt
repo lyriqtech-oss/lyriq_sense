@@ -643,11 +643,11 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         val controller = cameraController ?: return
         val folder = File(filesDir, "videos").apply { mkdirs() }
         val file = File(folder, "sense-${System.currentTimeMillis()}.mp4")
-        val output = FileOutputOptions.Builder(file).setFileSizeLimit(100L * 1024 * 1024).build()
+        val output = FileOutputOptions.Builder(file).setFileSizeLimit(95_000_000L).build()
         try {
             recording = controller.startRecording(output, AudioConfig.AUDIO_DISABLED, mainExecutor) { event ->
                 when (event) {
-                    is VideoRecordEvent.Start -> videoStatus = "Gravando • limite de 60 s / 100 MB"
+                    is VideoRecordEvent.Start -> videoStatus = "Gravando • limite de 60 s / 95 MB"
                     is VideoRecordEvent.Finalize -> {
                         recording = null
                         videoStatus = if (event.hasError()) "Falha no vídeo: ${event.error}"
