@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -78,6 +80,13 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                 characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)?.let {
                     item.put("pixel_array", "${it.width}x${it.height}")
                 }
+                characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.let { ranges ->
+                    item.put("ae_fps_ranges", JSONArray().apply { ranges.forEach { put("${it.lower}-${it.upper}") } })
+                }
+                characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.let { capabilities ->
+                    item.put("raw_supported", capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW))
+                    item.put("manual_sensor_supported", capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR))
+                }
                 cameras.put(item)
             }
         } catch (error: Exception) {
@@ -147,6 +156,10 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         val storage = StatFs(activity.filesDir.path)
         val thermal = (activity.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+        val batteryIntent = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+        val currentUa = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val temperatureTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
         return JSONObject()
         .put("memory_total_bytes", memory.totalMem)
         .put("memory_available_bytes", memory.availMem)
@@ -159,8 +172,12 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         .put("abis", JSONArray(Build.SUPPORTED_ABIS.toList()))
         .put("battery_percent", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             .takeIf { it >= 0 } ?: JSONObject.NULL)
-        .put("battery_current_ua", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            .takeIf { it != Int.MIN_VALUE } ?: JSONObject.NULL)
+        .put("battery_current_ua", currentUa.takeIf { it != Int.MIN_VALUE } ?: JSONObject.NULL)
+        .put("battery_temperature_c", temperatureTenths.takeIf { it != Int.MIN_VALUE }?.div(10.0) ?: JSONObject.NULL)
+        .put("battery_voltage_mv", voltageMv.takeIf { it > 0 } ?: JSONObject.NULL)
+        .put("battery_power_mw", if (voltageMv > 0 && currentUa != Int.MIN_VALUE) voltageMv.toDouble() * currentUa / 1_000_000.0 else JSONObject.NULL)
+        .put("battery_status", batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: JSONObject.NULL)
+        .put("battery_plugged", batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: JSONObject.NULL)
     }
 
     fun startNfc(): String {
