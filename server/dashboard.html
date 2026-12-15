@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lyriq Sense • Live</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#09090b;color:#f4f4f5}
+*{box-sizing:border-box}body{margin:0}header{border-bottom:1px solid #27272a;padding:24px max(24px,calc((100vw - 1240px)/2))}
+.brand{display:flex;align-items:center;gap:14px;font-weight:700;font-size:22px}.mark{color:#c77dff;font-size:32px;line-height:1}
+.sub{color:#a1a1aa;font-size:14px;margin:8px 0 0}main{max-width:1288px;margin:auto;padding:28px 24px 72px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:26px}
+h1{font-size:34px;margin:0 0 7px;letter-spacing:-.04em}h2{font-size:18px;margin:0 0 12px}
+p{color:#a1a1aa;margin:0;line-height:1.5}.pill{border:1px solid #3f3f46;border-radius:99px;padding:9px 14px;color:#a1a1aa;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{border:1px solid #2a2a30;background:#151518;border-radius:16px;padding:20px;min-height:160px}
+.card.wide{grid-column:span 2}.kicker{color:#a1a1aa;font-size:12px;text-transform:uppercase;letter-spacing:.12em}
+.value{font-size:26px;font-weight:650;letter-spacing:-.035em;margin:14px 0 8px;overflow-wrap:anywhere}
+.meta{font-size:13px;color:#a1a1aa;overflow-wrap:anywhere}.ok{color:#4ade80}.warn{color:#fbbf24}
+.meter{height:8px;background:#27272a;border-radius:9px;margin-top:16px;overflow:hidden}.meter>span{display:block;background:#a855f7;height:100%;width:0}
+#sensorList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.sensor{border:1px solid #303036;border-radius:12px;padding:13px}.sensor strong{display:block;font-size:14px}.sensor span{color:#a1a1aa;font-size:12px}
+canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101013}
+.note{margin-top:24px;border-left:3px solid #a855f7;padding:12px 16px;background:#151518;font-size:14px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card.wide{grid-column:span 2}}
+@media(max-width:570px){.grid,#sensorList{grid-template-columns:1fr}.card.wide{grid-column:span 1}h1{font-size:29px}}
+</style></head>
+<body><header><div class="brand"><span class="mark">∿</span> Lyriq Sense <span style="font-weight:400;color:#71717a">/ Live</span></div><div class="sub">Monitoramento remoto dos dados recebidos por MQTT</div></header>
+<main><div class="top"><div><h1>Diagnóstico ao vivo</h1><p>As medições aparecem somente quando o celular transmite dados reais.</p></div><div id="connection" class="pill">Conectando ao painel…</div></div>
+<div class="grid">
+<section class="card"><div class="kicker">Dispositivo</div><div class="value" id="device">Aguardando dados</div><div class="meta" id="deviceMeta">Nenhuma telemetria recebida</div></section>
+<section class="card"><div class="kicker">GPS</div><div class="value" id="gps">Aguardando posição</div><div class="meta" id="gpsMeta">Localização precisa depende de permissão no Android.</div></section>
+<section class="card"><div class="kicker">GNSS</div><div class="value" id="gnss">Aguardando satélites</div><div class="meta" id="gnssMeta">Constelação, sinal e posição dos satélites quando disponíveis.</div></section>
+<section class="card"><div class="kicker">Microfone • teste</div><div class="value" id="audio">Desligado ou sem dados</div><div class="meta" id="audioMeta">RMS relativo; não é dB SPL calibrado.</div><div class="meter"><span id="audioMeter"></span></div></section>
+<section class="card"><div class="kicker">Câmera • teste</div><div class="value" id="camera">Aguardando diagnóstico</div><div class="meta" id="cameraMeta">A foto fica no aparelho; só o evento da captura é enviado.</div></section>
+<section class="card"><div class="kicker">Vídeo • teste</div><div class="value warn">Ainda indisponível</div><div class="meta">O app ainda não transmite vídeo. Esta tela não simula uma prévia.</div></section>
+<section class="card"><div class="kicker">Wi-Fi / Bluetooth</div><div class="value" id="radio">Aguardando dados</div><div class="meta" id="radioMeta">Diagnóstico recebido do aparelho.</div></section>
+<section class="card"><div class="kicker">NFC</div><div class="value" id="nfc">Aguardando tag</div><div class="meta" id="nfcMeta">Leitor precisa ser iniciado no Android.</div></section>
+<section class="card"><div class="kicker">Bateria</div><div class="value" id="battery">Aguardando dados</div><div class="meta">Último diagnóstico recebido do dispositivo.</div></section>
+<section class="card wide"><div class="kicker">Sensores do Android</div><h2 style="margin-top:12px">Leituras mais recentes</h2><div id="sensorList"><p>Aguardando amostras reais.</p></div></section>
+<section class="card"><div class="kicker">Sinal selecionado</div><div class="meta" id="chartTitle">Aguardando amostras</div><canvas id="chart" width="500" height="150"></canvas></section>
+</div><div class="note">Uma fonte é marcada como inativa após 15 segundos sem amostras. O painel mostra metadados da câmera e nível do microfone, mas ainda não recebe prévia de imagem, vídeo ou áudio bruto.</div></main>
+<script>
+const $=id=>document.getElementById(id), seen=new Map(), sensors=new Map(), points=[];
+const clean=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(3):'—';
+const stamp=(source)=>{seen.set(source,Date.now())};
+function renderSensor(){const target=$('sensorList');target.replaceChildren();
+  for(const [name,row] of [...sensors].sort((a,b)=>a[0].localeCompare(b[0])).slice(0,40)){
+    const div=document.createElement('div');div.className='sensor';
+    const title=document.createElement('strong');title.textContent=name;
+    const val=document.createElement('span');val.textContent=row.values.map(clean).join(' · ')+'  •  precisão '+row.accuracy;
+    div.append(title,val);target.append(div)}
+}
+function draw(){const c=$('chart'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);
+  if(points.length<2)return;const min=Math.min(...points),max=Math.max(...points),range=max-min||1;
+  ctx.strokeStyle='#c084fc';ctx.lineWidth=2;ctx.beginPath();
+  points.forEach((v,i)=>{const x=i/(points.length-1)*c.width,y=c.height-12-(v-min)/range*(c.height-24);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
+const stream=new EventSource('/events');
+stream.onopen=()=>{$('connection').textContent='Painel conectado • aguardando MQTT'};
+stream.onerror=()=>{$('connection').textContent='Reconectando ao painel…'};
+stream.addEventListener('status',e=>{$('connection').textContent='Broker MQTT: '+JSON.parse(e.data)});
+stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
+  const m=record.message||{},v=m.values||[],d=m.data||{},source=m.source;
+  stamp(source);
+  if(source==='sensor'){sensors.set(m.name||'sensor',m);renderSensor();
+    if(typeof v[0]==='number'){points.push(v[0]);if(points.length>120)points.shift();$('chartTitle').textContent=m.name+' • primeiro canal';draw()}}
+  if(source==='gps'){$('gps').textContent=clean(v[0])+', '+clean(v[1]);$('gpsMeta').textContent='Precisão: '+m.accuracy+' m • altitude: '+clean(v[2])+' m'}
+  if(source==='gnss'){$('gnss').textContent='SVID '+clean(v[0]);$('gnssMeta').textContent='Constelação '+clean(v[1])+' • C/N₀ '+clean(v[4])+' dB-Hz • usado: '+(v[5]===1?'sim':'não')}
+  if(source==='audio'){$('audio').textContent=clean(d.rms_relative);$('audioMeta').textContent='Pico relativo '+clean(d.peak_relative)+' • 16 kHz mono';$('audioMeter').style.width=Math.min(100,Math.max(0,(d.rms_relative||0)*300))+'%'}
+  if(source==='camera'){$('camera').textContent=(d.cameras||[]).length+' câmera(s)';$('cameraMeta').textContent='Metadados detectados; prévia remota ainda não disponível'}
+  if(source==='camera_event'){$('cameraMeta').textContent='Foto capturada: '+(d.file_name||'arquivo local')}
+  if(source==='connectivity'){$('radio').textContent='Wi-Fi '+(d.wifi_enabled?'ativo':'inativo')+' • BT '+(d.bluetooth_enabled?'ativo':'inativo');$('radioMeta').textContent='RSSI '+(d.wifi?.rssi_dbm??'—')+' dBm'}
+  if(source==='device'){$('device').textContent=[d.manufacturer,d.model].filter(Boolean).join(' ')||'Dispositivo';$('deviceMeta').textContent='Android API '+(d.android_api??'—');$('battery').textContent=(d.battery_percent??'—')+'%'}
+  if(source==='nfc'){$('nfc').textContent='Tag detectada';$('nfcMeta').textContent=(d.technologies||[]).join(', ')||'Tecnologia não informada'}
+};
+setInterval(()=>{const now=Date.now();const stale=[...seen].filter(([,time])=>now-time>15000).map(([name])=>name);
+  if(stale.length)$('connection').textContent='Dados inativos: '+stale.slice(0,4).join(', ');
+},3000);
+</script></body></html>
