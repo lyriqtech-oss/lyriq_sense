@@ -4,25 +4,25 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 
 | Área do documento | Estado | O que existe / o que falta |
 | --- | --- | --- |
-| Descoberta SensorManager | Parcial | Lista dinâmica e leitura de sensores contínuos/on-change. Faltam sensores one-shot, frequência configurável, taxa efetiva robusta, unidade e calibração. |
-| Movimento e orientação | Parcial | Valores brutos dos sensores detectados. Faltam fusão, roll/pitch/yaw, filtros, referência e coordenadas. |
+| Descoberta SensorManager | Parcial | Lista dinâmica, sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz, gráfico do primeiro canal e unidades conhecidas. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
+| Movimento e orientação | Parcial | Valores brutos e roll/pitch aproximados pelo acelerômetro. Faltam yaw, fusão, filtros, referência e coordenadas. |
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
-| GPS | Parcial | Posição, altitude, velocidade, direção e precisão com permissão. Faltam trajetória, distância, mapa e exportação GPX/KML. |
+| GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX. Faltam mapa offline, KML e persistência de trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam sky plot, campos completos, integridade e suporte verificado no S24 FE. |
-| Câmera | Parcial | Descoberta/metadados Camera2, prévia e foto JPEG via CameraX. Faltam vídeo, RAW, controles manuais, análise de frames e exportação. Nenhum frame/foto é enviado por MQTT. |
+| Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Nenhum frame/foto/vídeo é enviado por MQTT. |
 | Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Faltam WAV/PCM exportável, FFT, espectrograma, gravação e sincronização. |
 | Ambiente | Parcial | SensorManager descobre sensores ambientais disponíveis. Faltam painéis derivados, pressão/altitude de referência e calibração. |
-| Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência, alertas e amostragem periódica. |
-| Wi-Fi | Parcial | Estado e dados da conexão autorizada (RSSI, frequência, link speed). Faltam varredura, canal, latência e histórico. SSID não é enviado ao MQTT. |
-| Bluetooth | Parcial | Disponibilidade e estado com permissão. Faltam scan BLE, pares, GATT e dispositivos externos. |
-| Rede móvel | Pendente | Sem TelephonyManager/células/RSRP/RSRQ/SINR. |
+| Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência e alertas. Diagnóstico periódico a cada 10 s quando MQTT está ativo. |
+| Wi-Fi | Parcial | Estado e dados da conexão autorizada (RSSI, frequência, link speed). Busca solicitada pelo usuário com contagem e RSSI agregados. Faltam canal, latência, detalhes locais das redes e histórico. SSID não é enviado ao MQTT. |
+| Bluetooth | Parcial | Disponibilidade e estado com permissão. Busca BLE por 10 s com contagem e RSSI agregado. Faltam GATT, conexões externas e detalhes de dispositivos. |
+| Rede móvel | Pendente | Tipo da rede de dados com READ_PHONE_STATE. Faltam células, RSRP/RSRQ/SINR e histórico. |
 | NFC | Parcial | Modo leitor com detecção de tags e tecnologias. Faltam NDEF e exportação; ID da tag não é enviado. |
 | UWB | Pendente | Sem descoberta/uso. |
 | Hardware e sistema | Parcial | Modelo, fabricante, API, ABIs e bateria. Faltam memória, armazenamento, tela, térmico e diagnóstico de desempenho. |
 | Toque e biometria | Pendente | Sem painel multitouch, sensores corporais externos ou Health Connect. |
 | Engine, frequência, sincronização | Parcial | Listener simples, timestamps UTC/monotônico e fila MQTT limitada. Faltam providers, gestão de taxa, correlação temporal e perda por fonte. |
 | Sessões | Parcial | CSV privado do sensor selecionado e GPS, exportável por SAF. Faltam perfis, marcadores, mídia, recuperação, reprodução e ZIP multimodal. |
-| Gráficos/laboratório/calibração | Pendente | Painel web tem gráfico básico do primeiro canal; o app ainda não possui instrumentos, gráficos científicos nem centro de calibração. |
+| Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
 | Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; não há reconexão persistente, buffer durável, vídeo/áudio bruto ou WebSocket/REST no app. |
 | Site de monitoramento | Parcial | Painel local com SSE mostrando mensagens MQTT recebidas. Sem hospedagem/configuração na VPS, autenticação própria, vídeo ou áudio remoto. |
 | Automações e integração Lyriq | Pendente | Sem regras locais, Lyriq ID/Core/Agent Center, ROS ou demais integrações. |
