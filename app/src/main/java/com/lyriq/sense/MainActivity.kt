@@ -486,7 +486,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Precisão: ${accuracy?.toString() ?: "indisponível"}")
                                         Text("Frequência solicitada: $requestedHz Hz • recebidas: $selectedSamples")
                                         Text("Frequência efetiva: ${frequency?.let { "${format(it)} Hz" } ?: "aguardando amostras"}")
-                                        if (sensor.type == Sensor.TYPE_ACCELEROMETER) Text("Inclinação aproximada: $orientationText")
+                                        if (sensor.type in listOf(Sensor.TYPE_ACCELEROMETER,
+                                                Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR))
+                                            Text("Orientação: $orientationText")
                                         if (sensor.reportingMode != Sensor.REPORTING_MODE_ONE_SHOT) {
                                             androidx.compose.foundation.layout.Row {
                                                 listOf(1, 10, 20, 50, 100).forEach { hz ->
@@ -756,6 +758,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             val roll = Math.toDegrees(kotlin.math.atan2(y, z))
             val pitch = Math.toDegrees(kotlin.math.atan2(-x, kotlin.math.sqrt(y * y + z * z)))
             orientationText = "roll ${format(roll)}° • pitch ${format(pitch)}° (acelerômetro)"
+        }
+        if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR ||
+            event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+            val matrix = FloatArray(9)
+            val angles = FloatArray(3)
+            SensorManager.getRotationMatrixFromVector(matrix, event.values)
+            SensorManager.getOrientation(matrix, angles)
+            orientationText = "yaw ${format(Math.toDegrees(angles[0].toDouble()))}° • pitch ${format(Math.toDegrees(angles[1].toDouble()))}° • roll ${format(Math.toDegrees(angles[2].toDouble()))}°"
         }
         accuracy = event.accuracy
         sessions.append(event.timestamp, "sensor", event.sensor.stringType,
