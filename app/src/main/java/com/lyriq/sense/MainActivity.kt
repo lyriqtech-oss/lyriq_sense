@@ -480,8 +480,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     }
                                 }) { Text("Alternar câmera") }
                                 Button(onClick = { toggleVideo() }) { Text(if (recording == null) "Gravar vídeo (sem áudio)" else "Parar vídeo") }
-                                if (lastPhoto != null) Button(onClick = { photoExport.launch(lastPhoto!!.name) }) { Text("Exportar foto") }
-                                if (lastVideo != null) Button(onClick = { videoExport.launch(lastVideo!!.name) }) { Text("Exportar vídeo") }
+                                if (lastPhoto != null) {
+                                    Button(onClick = { photoExport.launch(lastPhoto!!.name) }) { Text("Exportar foto") }
+                                    Button(onClick = { mqtt.publishMedia(brokerTopic, lastPhoto!!, "image/jpeg") }) { Text("Reenviar foto por MQTT") }
+                                }
+                                if (lastVideo != null) {
+                                    Button(onClick = { videoExport.launch(lastVideo!!.name) }) { Text("Exportar vídeo") }
+                                    Button(onClick = { mqtt.publishMedia(brokerTopic, lastVideo!!, "video/mp4") }) { Text("Reenviar MP4 por MQTT") }
+                                }
                             }
                         }
                         item {
@@ -646,7 +652,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                         recording = null
                         videoStatus = if (event.hasError()) "Falha no vídeo: ${event.error}"
                             else "Vídeo salvo: ${file.name}"
-                        if (!event.hasError()) lastVideo = file
+                        if (!event.hasError()) {
+                            lastVideo = file
+                            mqtt.publishMedia(brokerTopic, file, "video/mp4")
+                        }
                         if (!event.hasError()) mqtt.publishPayload(brokerTopic, "camera_event",
                             JSONObject().put("video_file_name", file.name)
                                 .put("size_bytes", file.length()))
@@ -668,6 +677,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                 lastPhoto = file
                 photoStatus = "Foto salva no armazenamento privado: ${file.name}"
+                mqtt.publishMedia(brokerTopic, file, "image/jpeg")
                 mqtt.publishPayload(brokerTopic, "camera_event",
                     JSONObject().put("file_name", file.name).put("size_bytes", file.length())
                         .put("elapsed_ns", SystemClock.elapsedRealtimeNanos()))
