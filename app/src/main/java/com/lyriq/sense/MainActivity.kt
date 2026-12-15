@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
                 out.write("""<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Trajeto Lyriq Sense</name><LineString><coordinates>""")
                 track.forEach { point ->
-                    out.write("${point.longitude},${point.latitude},${if (point.hasAltitude()) point.altitude else 0.0} ")
+                    out.write("${point.longitude},${point.latitude}${if (point.hasAltitude()) ",${point.altitude}" else ""} ")
                 }
                 out.write("</coordinates></LineString></Placemark></Document></kml>")
             }
