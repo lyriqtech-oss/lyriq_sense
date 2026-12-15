@@ -170,6 +170,20 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             videoStatus = "Vídeo exportado"
         } catch (error: Exception) { videoStatus = "Falha na exportação: ${error.localizedMessage}" }
     } }
+    private val kmlLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.google-earth.kml+xml")
+    ) { uri ->
+        if (uri != null) try {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
+                out.write("""<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Trajeto Lyriq Sense</name><LineString><coordinates>""")
+                track.forEach { point ->
+                    out.write("${point.longitude},${point.latitude},${if (point.hasAltitude()) point.altitude else 0.0} ")
+                }
+                out.write("</coordinates></LineString></Placemark></Document></kml>")
+            }
+            message = "Trajeto KML exportado"
+        } catch (error: Exception) { message = "Falha no KML: ${error.localizedMessage}" }
+    }
     private val gpxLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/gpx+xml")
     ) { uri ->
@@ -297,6 +311,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Direção: ${if (it.hasBearing()) "${format(it.bearing.toDouble())}°" else "indisponível"}")
                                         Text("Distância do trajeto: ${format(distanceMeters.toDouble())} m • pontos: ${track.size}")
                                         Button(onClick = { gpxLauncher.launch("lyriq-sense-trajeto.gpx") }) { Text("Exportar GPX") }
+                                        Button(onClick = { kmlLauncher.launch("lyriq-sense-trajeto.kml") }) { Text("Exportar KML") }
                                     }
                                     Button(onClick = { permissionLauncher.launch(arrayOf(
                                         Manifest.permission.ACCESS_FINE_LOCATION,
