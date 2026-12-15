@@ -47,6 +47,7 @@ import android.os.SystemClock
 import java.io.File
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.CameraController
@@ -348,6 +349,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     modifier = Modifier.fillMaxWidth().height(300.dp)
                                 )
                                 Button(onClick = { capturePhoto() }) { Text("Capturar foto JPEG") }
+                                Button(onClick = {
+                                    cameraController?.let { controller ->
+                                        controller.cameraSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
+                                            CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                                    }
+                                }) { Text("Alternar câmera") }
                                 Button(onClick = { toggleVideo() }) { Text(if (recording == null) "Gravar vídeo (sem áudio)" else "Parar vídeo") }
                             }
                         }
