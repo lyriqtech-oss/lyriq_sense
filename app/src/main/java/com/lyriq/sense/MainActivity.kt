@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,12 +33,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
     private lateinit var locationManager: LocationManager
     private lateinit var sessions: SessionStore
+    private lateinit var mqtt: MqttStreamer
+    private var brokerHost by mutableStateOf("")
+    private var brokerPort by mutableStateOf("8883")
+    private var brokerTopic by mutableStateOf("lyriq/sense")
+    private var brokerUser by mutableStateOf("")
+    private var brokerPassword by mutableStateOf("")
+    private var mqttStatus by mutableStateOf("Desconectado")
+    private val streamListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            mqtt.publish(brokerTopic, "sensor", event.sensor.stringType, event.timestamp,
+                event.values.map { it.toDouble() }.toDoubleArray(), event.accuracy.toString())
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private var sensors by mutableStateOf<List<Sensor>>(emptyList())
     private var selected by mutableStateOf<Sensor?>(null)
     private var values by mutableStateOf<List<Float>>(emptyList())
@@ -85,6 +101,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager = getSystemService(SENSOR_SERVICE) as SensorManager
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
+        mqtt = MqttStreamer { status -> runOnUiThread { mqttStatus = status } }
         savedSessions = sessions.list()
         sensors = manager.getSensorList(Sensor.TYPE_ALL)
             .sortedWith(compareBy({ it.name }, { it.type }))
@@ -116,6 +133,39 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Manifest.permission.ACCESS_FINE_LOCATION,
                                         Manifest.permission.ACCESS_COARSE_LOCATION
                                     )) }) { Text("Autorizar localização") }
+                                }
+                            }
+                        }
+                        item {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Transmissão MQTT", style = MaterialTheme.typography.titleLarge)
+                                    Text("Envio em tempo real dos sensores contínuos e GPS enquanto o app está aberto.")
+                                    OutlinedTextField(brokerHost, { brokerHost = it }, label = { Text("Broker da VPS (domínio ou IP)") }, singleLine = true)
+                                    OutlinedTextField(brokerPort, { brokerPort = it }, label = { Text("Porta TLS") }, singleLine = true)
+                                    OutlinedTextField(brokerTopic, { brokerTopic = it }, label = { Text("Tópico base") }, singleLine = true)
+                                    OutlinedTextField(brokerUser, { brokerUser = it }, label = { Text("Usuário") }, singleLine = true)
+                                    OutlinedTextField(brokerPassword, { brokerPassword = it },
+                                        label = { Text("Senha") }, visualTransformation = PasswordVisualTransformation(),
+                                        singleLine = true)
+                                    Text("$mqttStatus • descartadas: ${mqtt.droppedCount}")
+                                    Button(onClick = {
+                                        if (mqtt.isRunning) {
+                                            stopStreaming()
+                                        } else {
+                                            val port = brokerPort.toIntOrNull()
+                                            if (port == null) {
+                                                mqttStatus = "Porta inválida"
+                                            } else {
+                                                try {
+                                                    mqtt.start(BrokerConfig(brokerHost, port, brokerTopic, brokerUser, brokerPassword))
+                                                    registerStreamSensors()
+                                                } catch (error: Exception) {
+                                                    mqttStatus = error.localizedMessage ?: "Configuração inválida"
+                                                }
+                                            }
+                                        }
+                                    }) { Text(if (mqtt.isRunning) "Parar transmissão" else "Conectar e transmitir") }
                                 }
                             }
                         }
@@ -210,6 +260,18 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         startLocation()
     }
 
+    private fun registerStreamSensors() {
+        sensors.filter { it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
+            it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE }.forEach {
+            manager.registerListener(streamListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+    }
+
+    private fun stopStreaming() {
+        manager.unregisterListener(streamListener)
+        mqtt.stop()
+    }
+
     @Suppress("MissingPermission")
     private fun startLocation() {
         if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
@@ -236,6 +298,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
 
     override fun onStop() {
         manager.unregisterListener(this)
+        stopStreaming()
         locationManager.removeUpdates(this)
         locationManager.unregisterGnssStatusCallback(gnssCallback)
         sessions.stop()
@@ -258,6 +321,11 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             newLocation.accuracy).joinToString(";") { it?.toString() ?: "" }
         sessions.append(newLocation.elapsedRealtimeNanos, "gps", newLocation.provider ?: "gps",
             payload, newLocation.accuracy.toString())
+        mqtt.publish(brokerTopic, "gps", newLocation.provider ?: "gps", newLocation.elapsedRealtimeNanos,
+            doubleArrayOf(newLocation.latitude, newLocation.longitude,
+                if (newLocation.hasAltitude()) newLocation.altitude else Double.NaN,
+                if (newLocation.hasSpeed()) newLocation.speed.toDouble() else Double.NaN,
+                newLocation.accuracy.toDouble()), newLocation.accuracy.toString())
     }
 
     override fun onSensorChanged(event: SensorEvent) {
