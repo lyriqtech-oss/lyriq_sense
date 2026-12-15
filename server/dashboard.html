@@ -30,8 +30,8 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 <section class="card"><div class="kicker">GNSS</div><div class="value" id="gnss">Aguardando satélites</div><div class="meta" id="gnssMeta">Constelação, sinal e posição dos satélites quando disponíveis.</div></section>
 <section class="card"><div class="kicker">Sky plot GNSS</div><div class="meta">Satélites recebidos por azimute e elevação</div><canvas id="sky" width="500" height="150"></canvas></section>
 <section class="card"><div class="kicker">Microfone • teste</div><div class="value" id="audio">Desligado ou sem dados</div><div class="meta" id="audioMeta">RMS relativo; não é dB SPL calibrado.</div><div class="meter"><span id="audioMeter"></span></div></section>
-<section class="card"><div class="kicker">Câmera • teste</div><div class="value" id="camera">Aguardando diagnóstico</div><div class="meta" id="cameraMeta">A foto fica no aparelho; só o evento da captura é enviado.</div></section>
-<section class="card"><div class="kicker">Vídeo • teste</div><div class="value warn">Ainda indisponível</div><div class="meta">O app ainda não transmite vídeo. Esta tela não simula uma prévia.</div></section>
+<section class="card"><div class="kicker">Câmera • teste</div><div class="value" id="camera">Aguardando diagnóstico</div><div class="meta" id="cameraMeta">A prévia envia quadros JPEG enquanto a câmera e o MQTT estiverem ativos.</div></section>
+<section class="card"><div class="kicker">Câmera • ao vivo</div><img id="liveFrame" alt="Aguardando quadros da câmera" style="display:block;width:100%;margin-top:12px;border-radius:8px"><div class="meta" id="frameMeta">Abra a câmera e ligue o MQTT no celular.</div></section>
 <section class="card"><div class="kicker">Wi-Fi / Bluetooth</div><div class="value" id="radio">Aguardando dados</div><div class="meta" id="radioMeta">Diagnóstico recebido do aparelho.</div></section>
 <section class="card"><div class="kicker">Rede móvel</div><div class="value" id="mobile">Aguardando dados</div><div class="meta" id="mobileMeta">Sinal LTE/5G quando disponível.</div></section>
 <section class="card"><div class="kicker">NFC</div><div class="value" id="nfc">Aguardando tag</div><div class="meta" id="nfcMeta">Leitor precisa ser iniciado no Android.</div></section>
@@ -39,7 +39,7 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 <section class="card wide"><div class="kicker">Sensores do Android</div><h2 style="margin-top:12px">Leituras mais recentes</h2><div id="sensorList"><p>Aguardando amostras reais.</p></div></section>
 <section class="card"><div class="kicker">Trajetória GPS</div><div class="meta">Pontos recebidos nesta página</div><canvas id="track" width="500" height="150"></canvas></section>
 <section class="card"><div class="kicker">Sinal selecionado</div><div class="meta" id="chartTitle">Aguardando amostras</div><canvas id="chart" width="500" height="150"></canvas></section>
-</div><div class="note">Uma fonte é marcada como inativa após 15 segundos sem amostras. O painel mostra metadados da câmera e nível do microfone, mas ainda não recebe prévia de imagem, vídeo ou áudio bruto.</div></main>
+</div><div class="note">Uma fonte é marcada como inativa após 15 segundos sem amostras. A prévia da câmera mostra quadros JPEG até 2 fps; o arquivo de vídeo e o áudio bruto permanecem locais.</div></main>
 <script>
 const $=id=>document.getElementById(id), seen=new Map(), sensors=new Map(), points=[], route=[], satellites=new Map();
 const clean=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(3):'—';
@@ -86,6 +86,7 @@ function handleRecord(record){
   if(source==='gnss'){$('gnss').textContent='SVID '+clean(v[0]);$('gnssMeta').textContent='Constelação '+clean(v[1])+' • C/N₀ '+clean(v[4])+' dB-Hz • usado: '+(v[5]===1?'sim':'não');if(v.length>=6){satellites.set(v[1]+':'+v[0],v);drawSky()}}
   if(source==='audio'){$('audio').textContent=clean(d.rms_relative);$('audioMeta').textContent='Pico relativo '+clean(d.peak_relative)+' • 16 kHz mono';$('audioMeter').style.width=Math.min(100,Math.max(0,(d.rms_relative||0)*300))+'%'}
   if(source==='camera'){$('camera').textContent=(d.cameras||[]).length+' câmera(s)';$('cameraMeta').textContent='Metadados detectados; prévia remota ainda não disponível'}
+  if(source==='camera_frame' && typeof m.jpeg_base64==='string' && m.jpeg_base64.length<65000){$('liveFrame').src='data:image/jpeg;base64,'+m.jpeg_base64;$('frameMeta').textContent=(m.width||'—')+' × '+(m.height||'—')+' • '+new Date(m.utc_ms||Date.now()).toLocaleTimeString()}
   if(source==='camera_event'){$('cameraMeta').textContent='Foto capturada: '+(d.file_name||'arquivo local')}
   if(source==='connectivity'){$('radio').textContent='Wi-Fi '+(d.wifi_enabled?'ativo':'inativo')+' • BT '+(d.bluetooth_enabled?'ativo':'inativo');$('radioMeta').textContent='RSSI '+(d.wifi?.rssi_dbm??'—')+' dBm';$('mobile').textContent=d.mobile_signal?.radio||'Indisponível';$('mobileMeta').textContent='RSRP '+(d.mobile_signal?.rsrp_dbm??'—')+' dBm • RSRQ '+(d.mobile_signal?.rsrq_db??'—')+' dB • SINR '+(d.mobile_signal?.sinr_db??'—')+' dB'}
   if(source==='ble_scan'||source==='wifi_scan'){$('radioMeta').textContent=source.toUpperCase()+': '+(d.results??'—')+' resultados • melhor RSSI '+(d.strongest_rssi_dbm??'—')+' dBm'}
