@@ -445,7 +445,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             locationManager.removeUpdates(this)
             locationManager.unregisterGnssStatusCallback(gnssCallback)
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
-            locationManager.registerGnssStatusCallback(gnssCallback, mainExecutor)
+            locationManager.registerGnssStatusCallback(mainExecutor, gnssCallback)
             try { locationManager.registerGnssMeasurementsCallback(mainExecutor, measurementsCallback) }
             catch (_: RuntimeException) { /* Raw measurements unavailable */ }
             try { locationManager.addNmeaListener(mainExecutor, nmeaListener) }
