@@ -24,12 +24,12 @@ def on_message(client, userdata, message):
         return
     try:
         data = json.loads(message.payload)
-        if data.get("schema") != 1 or data.get("source") not in ("sensor", "gps"):
+        if data.get("schema") != 1 or data.get("source") not in ("sensor", "gps", "gnss", "camera", "camera_event", "connectivity", "device", "audio", "audio_error", "nfc"):
             return
         device_id = data.get("device_id", "")
         if not isinstance(device_id, str) or not all(c.isalnum() or c == "-" for c in device_id):
             return
-        if not isinstance(data.get("values"), list) or len(data["values"]) > 32:
+        if "values" in data and (not isinstance(data["values"], list) or len(data["values"]) > 32):
             return
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         path = OUTPUT / f"{day}-{device_id}.jsonl"
