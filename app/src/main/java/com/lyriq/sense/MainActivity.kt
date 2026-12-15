@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
         restoreTrack()
-        mqtt = MqttStreamer { status -> runOnUiThread {
+        mqtt = MqttStreamer(this) { status -> runOnUiThread {
             mqttStatus = status
             if (status.startsWith("Conectado")) updateHardware()
         } }
@@ -502,7 +502,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     OutlinedTextField(brokerPassword, { brokerPassword = it },
                                         label = { Text("Senha") }, visualTransformation = PasswordVisualTransformation(),
                                         singleLine = true)
-                                    Text("$mqttStatus • descartadas: ${mqtt.droppedCount}")
+                                    Text("$mqttStatus • pendentes: ${mqtt.pendingCount} • descartadas: ${mqtt.droppedCount}")
                                     Button(onClick = {
                                         if (streamingRequested) {
                                             stopStreaming()
