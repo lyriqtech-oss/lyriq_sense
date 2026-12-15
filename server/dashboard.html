@@ -67,6 +67,7 @@ stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
   if(source==='camera'){$('camera').textContent=(d.cameras||[]).length+' câmera(s)';$('cameraMeta').textContent='Metadados detectados; prévia remota ainda não disponível'}
   if(source==='camera_event'){$('cameraMeta').textContent='Foto capturada: '+(d.file_name||'arquivo local')}
   if(source==='connectivity'){$('radio').textContent='Wi-Fi '+(d.wifi_enabled?'ativo':'inativo')+' • BT '+(d.bluetooth_enabled?'ativo':'inativo');$('radioMeta').textContent='RSSI '+(d.wifi?.rssi_dbm??'—')+' dBm'}
+  if(source==='ble_scan'||source==='wifi_scan'){$('radioMeta').textContent=source.toUpperCase()+': '+(d.results??'—')+' resultados • melhor RSSI '+(d.strongest_rssi_dbm??'—')+' dBm'}
   if(source==='device'){$('device').textContent=[d.manufacturer,d.model].filter(Boolean).join(' ')||'Dispositivo';$('deviceMeta').textContent='Android API '+(d.android_api??'—');$('battery').textContent=(d.battery_percent??'—')+'%'}
   if(source==='nfc'){$('nfc').textContent='Tag detectada';$('nfcMeta').textContent=(d.technologies||[]).join(', ')||'Tecnologia não informada'}
 };
