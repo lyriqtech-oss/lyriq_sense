@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.util.Locale
+import java.time.Instant
 import org.json.JSONObject
 import android.os.SystemClock
 import java.io.File
@@ -119,6 +120,26 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) audioInfo = hardware.startAudio() else audioInfo = "Microfone não autorizado" }
+    private val gpxLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { out ->
+                    out.write("""<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Lyriq Sense" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trajeto Lyriq Sense</name><trkseg>""")
+                    track.forEach { point ->
+                        out.write("<trkpt lat=\"${point.latitude}\" lon=\"${point.longitude}\">")
+                        if (point.hasAltitude()) out.write("<ele>${point.altitude}</ele>")
+                        out.write("<time>${Instant.ofEpochMilli(point.time)}</time></trkpt>")
+                    }
+                    out.write("</trkseg></trk></gpx>")
+                }
+                message = "Trajeto GPX exportado"
+            } catch (error: Exception) {
+                message = "Falha no GPX: ${error.localizedMessage}"
+            }
+        }
+    }
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -223,6 +244,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Velocidade: ${if (it.hasSpeed()) "${format(it.speed * 3.6)} km/h" else "indisponível"}")
                                         Text("Direção: ${if (it.hasBearing()) "${format(it.bearing.toDouble())}°" else "indisponível"}")
                                         Text("Distância do trajeto: ${format(distanceMeters.toDouble())} m • pontos: ${track.size}")
+                                        Button(onClick = { gpxLauncher.launch("lyriq-sense-trajeto.gpx") }) { Text("Exportar GPX") }
                                     }
                                     Button(onClick = { permissionLauncher.launch(arrayOf(
                                         Manifest.permission.ACCESS_FINE_LOCATION,
