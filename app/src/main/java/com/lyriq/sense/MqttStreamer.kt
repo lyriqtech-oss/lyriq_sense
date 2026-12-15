@@ -47,44 +47,55 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
         running = true
         deviceId = UUID.randomUUID().toString()
         worker = Thread {
-            try {
-                onStatus("Conectando com TLS…")
-                val mqtt = MqttClient.builder()
-                    .useMqttVersion5()
-                    .identifier("lyriq-sense-${UUID.randomUUID()}")
-                    .serverHost(config.host.trim())
-                    .serverPort(config.port)
-                    .sslWithDefaultConfig()
-                    .buildBlocking()
-                client = mqtt
-                if (config.username.isNotBlank()) {
-                    mqtt.connectWith().simpleAuth()
-                        .username(config.username)
-                        .password(config.password.toByteArray(StandardCharsets.UTF_8))
-                        .applySimpleAuth().send()
-                } else {
-                    mqtt.connect()
+            var retryMs = 1000L
+            while (running) {
+                try {
+                    onStatus("Conectando com TLS…")
+                    val mqtt = MqttClient.builder()
+                        .useMqttVersion5()
+                        .identifier("lyriq-sense-${UUID.randomUUID()}")
+                        .serverHost(config.host.trim())
+                        .serverPort(config.port)
+                        .sslWithDefaultConfig()
+                        .buildBlocking()
+                    client = mqtt
+                    if (config.username.isNotBlank()) {
+                        mqtt.connectWith().simpleAuth()
+                            .username(config.username)
+                            .password(config.password.toByteArray(StandardCharsets.UTF_8))
+                            .applySimpleAuth().send()
+                    } else {
+                        mqtt.connect()
+                    }
+                    connected = true
+                    retryMs = 1000L
+                    onStatus("Conectado • MQTT TLS")
+                    while (running) {
+                        val next = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                        if (next.first.endsWith("/camera_frame")) frameQueued.set(false)
+                        mqtt.publishWith()
+                            .topic(next.first)
+                            .qos(MqttQos.AT_LEAST_ONCE)
+                            .payload(next.second.toByteArray(StandardCharsets.UTF_8))
+                            .send()
+                    }
+                } catch (_: InterruptedException) {
+                    if (!running) break
+                } catch (error: Exception) {
+                    if (running) onStatus("MQTT desconectado; tentando novamente: ${error.localizedMessage ?: error.javaClass.simpleName}")
+                } finally {
+                    connected = false
+                    queue.clear()
+                    frameQueued.set(false)
+                    try { client?.disconnect() } catch (_: Exception) {}
+                    client = null
                 }
-                connected = true
-                onStatus("Conectado • MQTT TLS")
-                while (running) {
-                    val next = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                    if (next.first.endsWith("/camera_frame")) frameQueued.set(false)
-                    mqtt.publishWith()
-                        .topic(next.first)
-                        .qos(MqttQos.AT_LEAST_ONCE)
-                        .payload(next.second.toByteArray(StandardCharsets.UTF_8))
-                        .send()
+                if (running) {
+                    try { Thread.sleep(retryMs) } catch (_: InterruptedException) { if (!running) break }
+                    retryMs = (retryMs * 2).coerceAtMost(30_000L)
                 }
-            } catch (error: Exception) {
-                if (running) onStatus("Falha MQTT: ${error.localizedMessage ?: error.javaClass.simpleName}")
-            } finally {
-                connected = false
-                running = false
-                queue.clear()
-                try { client?.disconnect() } catch (_: Exception) {}
-                client = null
             }
+            running = false
         }.apply { name = "lyriq-mqtt"; start() }
     }
 
