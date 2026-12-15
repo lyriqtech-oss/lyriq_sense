@@ -17,17 +17,16 @@ class TelemetrySpool(context: Context) : SQLiteOpenHelper(context, "mqtt-spool.d
     }
 
     @Synchronized
-    fun enqueue(destination: String, topic: String, payload: String): Boolean {
+    fun enqueue(destination: String, topic: String, payload: String): Int {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("destination", destination)
             put("topic", topic)
             put("payload", payload)
         }
-        if (db.insert("pending", null, values) < 0) return false
+        if (db.insert("pending", null, values) < 0) return -1
         // Bound private storage across destinations to 5000 records.
-        db.execSQL("DELETE FROM pending WHERE id IN (SELECT id FROM pending ORDER BY id DESC LIMIT -1 OFFSET 5000)")
-        return true
+        return db.delete("pending", "id IN (SELECT id FROM pending ORDER BY id DESC LIMIT -1 OFFSET 5000)", null)
     }
 
     @Synchronized
