@@ -212,8 +212,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                         item {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Hardware e conectividade", style = MaterialTheme.typography.titleLarge)
-                                    Text("Câmeras: $cameraInfo")
+                                    Text("Testes do dispositivo", style = MaterialTheme.typography.titleLarge)
+                                    Text("Ative cada fonte para verificar dados reais. O site recebe apenas leituras transmitidas por MQTT.")
+                                    Text("Câmera: $cameraInfo")
+                                    Text("Vídeo: captura e prévia remota ainda indisponíveis")
                                     Button(onClick = {
                                         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                                             hardwarePermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
