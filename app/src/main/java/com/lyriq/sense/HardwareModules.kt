@@ -114,9 +114,10 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                         }
                         is CellInfoNr -> {
                             signal.put("radio", "NR")
-                            signal.put("rsrp_dbm", registered.cellSignalStrength.ssRsrp.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
-                            signal.put("rsrq_db", registered.cellSignalStrength.ssRsrq.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
-                            signal.put("sinr_db", registered.cellSignalStrength.ssSinr.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            val nr = registered.cellSignalStrength as? android.telephony.CellSignalStrengthNr
+                            signal.put("rsrp_dbm", nr?.ssRsrp?.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("rsrq_db", nr?.ssRsrq?.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("sinr_db", nr?.ssSinr?.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
                         }
                         else -> signal.put("status", "sinal indisponível")
                     }
