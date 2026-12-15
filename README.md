@@ -6,12 +6,33 @@ Aplicativo Android nativo para descoberta e monitoramento de sensores acessívei
 
 - Descoberta dinâmica do SensorManager, incluindo sensores do fabricante expostos ao aplicativo.
 - Leitura do sensor selecionado com valores, precisão e frequência efetiva.
-- GPS em tempo real, quando autorizado e disponível, com latitude, longitude, altitude, velocidade e precisão.
+- GPS em tempo real, quando autorizado e disponível, com latitude, longitude, altitude, velocidade e precisão.\n- Publicação MQTT 5 com TLS dos sensores contínuos e GPS, enquanto o app está aberto.
 - Contagem de satélites GNSS visíveis e usados na posição.
 - Sessões CSV em armazenamento privado do aplicativo com amostras do sensor selecionado e posições GPS.
 - Exportação de sessões finalizadas por meio do seletor de arquivos do Android.
 
-A leitura ocorre com a tela ativa. Ao sair do aplicativo, a gravação é finalizada. Não há transmissão remota nem coleta em segundo plano. Sensores de disparo único são identificados, mas ainda não são lidos nesta etapa. O CSV contém timestamps UTC e monotônico; sua correlação de precisão ainda não foi validada. O usuário controla a permissão de localização.
+A leitura ocorre com a tela ativa. Ao sair do aplicativo, a gravação é finalizada. A transmissão remota ocorre somente depois de tocar em Conectar e transmitir; não há coleta em segundo plano. Sensores de disparo único são identificados, mas ainda não são lidos nesta etapa. O CSV contém timestamps UTC e monotônico; sua correlação de precisão ainda não foi validada. O usuário controla a permissão de localização.
+
+## MQTT para VPS
+
+Na tela **Transmissão MQTT**, informe o domínio do broker, porta TLS (padrão 8883), tópico base e credenciais. Toque em **Conectar e transmitir**. O app publica todos os sensores contínuos e de alteração disponíveis em `<tópico>/sensor` e posições GPS autorizadas em `<tópico>/gps`, em JSON UTF-8. Cada mensagem inclui `schema`, `device_id`, `utc_ms`, `elapsed_ns`, `source`, `name`, `values` e `accuracy`. Valores não disponíveis no GPS aparecem como `null`. QoS 1 pode produzir duplicatas; use `device_id` e timestamps para deduplicar no servidor.
+
+O broker precisa aceitar MQTT 5 com TLS e certificado confiável para o domínio usado no app. Não desative a verificação do certificado. O app não salva credenciais; é preciso informá-las novamente ao iniciar. A transmissão para ao sair da tela. A fila de rede tem 256 mensagens; leituras excedentes ou feitas enquanto desconectado são descartadas e não são reenviadas. O CSV local continua sendo um mecanismo separado.
+
+MQTT transporta mensagens, não cria arquivos automaticamente na VPS. Para gravá-las, execute o assinante em `server/mqtt_capture.py` na VPS:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install 'paho-mqtt>=2,<3'
+export SENSE_MQTT_HOST='mqtt.seudominio.com'
+export SENSE_MQTT_USER='usuario_de_leitura'
+export SENSE_MQTT_PASSWORD='senha'
+export SENSE_MQTT_TOPIC='lyriq/sense'
+export SENSE_OUTPUT_DIR='./data'
+.venv/bin/python server/mqtt_capture.py
+```
+
+Ele assina `<tópico>/+` e cria arquivos JSONL diários por sessão de conexão, sob `SENSE_OUTPUT_DIR`. Configure usuários e ACLs distintos para publicação no Android e leitura no assinante; proteja as variáveis de ambiente e restrinja o acesso ao diretório. Para uso contínuo, execute o assinante via systemd ou outro supervisor. A instalação/configuração do broker e do assinante na sua VPS ainda depende do domínio e do acesso ao servidor.
 
 ## Compilar
 
