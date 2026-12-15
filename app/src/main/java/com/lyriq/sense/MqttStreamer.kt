@@ -1,0 +1,110 @@
+package com.lyriq.sense
+
+import com.hivemq.client.mqtt.MqttClient
+import com.hivemq.client.mqtt.MqttGlobalPublishFilter
+import com.hivemq.client.mqtt.datatypes.MqttQos
+import com.hivemq.client.mqtt.mqtt5.Mqtt5BlockingClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+
+data class BrokerConfig(
+    val host: String,
+    val port: Int,
+    val topic: String,
+    val username: String,
+    val password: String
+)
+
+/** Volatile live stream; disconnected samples are dropped, never silently cached. */
+class MqttStreamer(private val onStatus: (String) -> Unit) {
+    private val queue = ArrayBlockingQueue<Pair<String, String>>(256)
+    private val dropped = AtomicLong()
+    @Volatile private var running = false
+    @Volatile private var connected = false
+    private var worker: Thread? = null
+    private var client: Mqtt5BlockingClient? = null
+    var deviceId: String = UUID.randomUUID().toString()
+        private set
+
+    val isRunning: Boolean get() = running
+    val droppedCount: Long get() = dropped.get()
+
+    fun start(config: BrokerConfig) {
+        require(config.host.isNotBlank() && !config.host.contains("://")) { "Informe apenas o domínio ou IP do broker" }
+        require(config.port in 1..65535) { "Porta inválida" }
+        require(config.topic.isNotBlank() && !config.topic.contains('+') && !config.topic.contains('#')) { "Tópico inválido" }
+        check(!running)
+        queue.clear()
+        dropped.set(0)
+        running = true
+        deviceId = UUID.randomUUID().toString()
+        worker = Thread {
+            try {
+                onStatus("Conectando com TLS…")
+                val mqtt = MqttClient.builder()
+                    .useMqttVersion5()
+                    .identifier("lyriq-sense-${UUID.randomUUID()}")
+                    .serverHost(config.host.trim())
+                    .serverPort(config.port)
+                    .sslWithDefaultConfig()
+                    .buildBlocking()
+                client = mqtt
+                if (config.username.isNotBlank()) {
+                    mqtt.connectWith().simpleAuth()
+                        .username(config.username)
+                        .password(config.password.toByteArray(StandardCharsets.UTF_8))
+                        .applySimpleAuth().send()
+                } else {
+                    mqtt.connect()
+                }
+                connected = true
+                onStatus("Conectado • MQTT TLS")
+                while (running) {
+                    val next = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                    mqtt.publishWith()
+                        .topic(next.first)
+                        .qos(MqttQos.AT_LEAST_ONCE)
+                        .payload(next.second.toByteArray(StandardCharsets.UTF_8))
+                        .send()
+                }
+            } catch (error: Exception) {
+                if (running) onStatus("Falha MQTT: ${error.localizedMessage ?: error.javaClass.simpleName}")
+            } finally {
+                connected = false
+                running = false
+                queue.clear()
+                try { client?.disconnect() } catch (_: Exception) {}
+                client = null
+            }
+        }.apply { name = "lyriq-mqtt"; start() }
+    }
+
+    fun publish(baseTopic: String, kind: String, name: String, elapsedNs: Long, values: DoubleArray, accuracy: String) {
+        if (!running || !connected) return
+        val json = JSONObject()
+            .put("schema", 1)
+            .put("device_id", deviceId)
+            .put("utc_ms", System.currentTimeMillis())
+            .put("elapsed_ns", elapsedNs)
+            .put("source", kind)
+            .put("name", name)
+            .put("values", JSONArray(values.toList()))
+            .put("accuracy", accuracy)
+            .toString()
+        val topic = "${baseTopic.trimEnd('/')}/$kind"
+        if (!queue.offer(topic to json)) dropped.incrementAndGet()
+    }
+
+    fun stop() {
+        running = false
+        queue.clear()
+        worker?.interrupt()
+        worker = null
+        onStatus("Desconectado")
+    }
+}
