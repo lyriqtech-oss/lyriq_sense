@@ -17,7 +17,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Bluetooth | Parcial | Disponibilidade e estado com permissão. Busca BLE por 10 s com contagem e RSSI agregado. Faltam GATT, conexões externas e detalhes de dispositivos. |
 | Rede móvel | Pendente | Tipo da rede de dados e sinal agregado RSRP/RSRQ/SINR da célula registrada com permissões. Faltam histórico e detalhes locais das células. |
 | NFC | Parcial | Modo leitor com detecção de tags e tecnologias. Faltam NDEF e exportação; ID da tag não é enviado. |
-| UWB | Pendente | Sem descoberta/uso. |
+| UWB | Parcial | Hardware detectado por feature do Android; uso/ranging ainda não implementado. |
 | Hardware e sistema | Parcial | Modelo, fabricante, API, ABIs, bateria, memória, armazenamento disponível, taxa da tela e estado térmico. Faltam diagnóstico de desempenho e histórico. |
 | Toque e biometria | Pendente | Sem painel multitouch, sensores corporais externos ou Health Connect. |
 | Engine, frequência, sincronização | Parcial | Listener simples, timestamps UTC/monotônico e fila MQTT limitada. Faltam providers, gestão de taxa, correlação temporal e perda por fonte. |
