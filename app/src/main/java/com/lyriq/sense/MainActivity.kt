@@ -145,10 +145,17 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val telemetryHandler = Handler(Looper.getMainLooper())
     private val telemetryTick = object : Runnable {
         override fun run() {
-            if (!mqtt.isRunning) return
-            if (!is4g5g()) { stopStreaming(); mqttStatus = "4G/5G indisponível; MQTT interrompido"; return }
-            mqtt.publishPayload(brokerTopic, "device", hardware.device())
-            mqtt.publishPayload(brokerTopic, "connectivity", hardware.connectivity())
+            if (!streamingRequested) return
+            if (!is4g5g()) {
+                if (mqtt.isRunning) {
+                    mqtt.stop()
+                    manager.unregisterListener(streamListener)
+                }
+                mqttStatus = "Aguardando 4G/5G para retomar MQTT"
+            } else if (mqtt.isRunning) {
+                mqtt.publishPayload(brokerTopic, "device", hardware.device())
+                mqtt.publishPayload(brokerTopic, "connectivity", hardware.connectivity())
+            }
             telemetryHandler.postDelayed(this, 10_000)
         }
     }
@@ -302,23 +309,24 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                     try {
                         val config = pendingBroker ?: return@runOnUiThread
                         if (!is4g5g()) {
-                            stopStreaming()
-                            mqttStatus = "Somente 4G/5G; rede atual incompatível"
+                            mqttStatus = "Aguardando 4G/5G para iniciar MQTT"
                             return@runOnUiThread
                         }
                         mqtt.start(config)
                         registerStreamSensors()
-                        telemetryHandler.post(telemetryTick)
                     } catch (error: Exception) {
                         mqttStatus = error.localizedMessage ?: "Falha MQTT"
                         stopStreaming()
                     }
                 }
             } },
-            onLost = { reason -> runOnUiThread {
-                stopStreaming()
-                mqttStatus = reason
-            } })
+            onLost = { reason ->
+                mqtt.stop()
+                runOnUiThread {
+                    manager.unregisterListener(streamListener)
+                    mqttStatus = "$reason • aguardando 4G/5G"
+                }
+            })
         hardware = HardwareModules(this) { kind, data ->
             mqtt.publishPayload(brokerTopic, kind, data)
             runOnUiThread {
@@ -774,6 +782,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         streamingRequested = true
         mqttStatus = "Aguardando dados móveis (4G/5G)…"
         cellular.request()
+        telemetryHandler.removeCallbacks(telemetryTick)
+        telemetryHandler.post(telemetryTick)
     }
 
     private fun is4g5g(): Boolean {
