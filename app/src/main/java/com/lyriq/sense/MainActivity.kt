@@ -309,6 +309,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager = getSystemService(SENSOR_SERVICE) as SensorManager
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
+        restoreTrack()
         mqtt = MqttStreamer { status -> runOnUiThread {
             mqttStatus = status
             if (status.startsWith("Conectado")) updateHardware()
@@ -381,6 +382,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Velocidade: ${if (it.hasSpeed()) "${format(it.speed * 3.6)} km/h" else "indisponível"}")
                                         Text("Direção: ${if (it.hasBearing()) "${format(it.bearing.toDouble())}°" else "indisponível"}")
                                         Text("Distância do trajeto: ${format(distanceMeters.toDouble())} m • pontos: ${track.size}")
+                                        Button(onClick = { clearTrack() }) { Text("Limpar trajeto local") }
                                         Button(onClick = { gpxLauncher.launch("lyriq-sense-trajeto.gpx") }) { Text("Exportar GPX") }
                                         Button(onClick = { kmlLauncher.launch("lyriq-sense-trajeto.kml") }) { Text("Exportar KML") }
                                     }
@@ -894,6 +896,46 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         super.onDestroy()
     }
 
+    private fun restoreTrack() {
+        val file = File(filesDir, "gps-track.csv")
+        if (!file.exists()) return
+        try {
+            file.useLines { lines ->
+                lines.take(10_000).forEach { row ->
+                    val parts = row.split(',')
+                    if (parts.size != 5) return@forEach
+                    val lat = parts[1].toDoubleOrNull() ?: return@forEach
+                    val lon = parts[2].toDoubleOrNull() ?: return@forEach
+                    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@forEach
+                    val point = Location(LocationManager.GPS_PROVIDER).apply {
+                        time = parts[0].toLongOrNull() ?: 0L
+                        latitude = lat
+                        longitude = lon
+                        altitude = parts[3].toDoubleOrNull() ?: 0.0
+                        accuracy = parts[4].toFloatOrNull() ?: 0f
+                    }
+                    track.add(point)
+                }
+            }
+            routePoints = track.takeLast(300).map { it.latitude to it.longitude }
+            track.zipWithNext().forEach { (a, b) ->
+                if (a.accuracy <= 50f && b.accuracy <= 50f) {
+                    val segment = a.distanceTo(b)
+                    if (segment < 1000f) distanceMeters += segment
+                }
+            }
+            previousLocation = track.lastOrNull()
+        } catch (_: Exception) { locationStatus = "Falha ao recuperar trajeto GPS" }
+    }
+
+    private fun clearTrack() {
+        track.clear()
+        routePoints = emptyList()
+        previousLocation = null
+        distanceMeters = 0f
+        File(filesDir, "gps-track.csv").delete()
+    }
+
     override fun onLocationChanged(newLocation: Location) {
         previousLocation?.let { previous ->
             if (previous.accuracy <= 50f && newLocation.accuracy <= 50f) {
@@ -902,7 +944,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             }
         }
         previousLocation = newLocation
-        if (track.size < 10000) track.add(newLocation)
+        if (track.size < 10000) {
+            track.add(newLocation)
+            try {
+                File(filesDir, "gps-track.csv").appendText(
+                    "${newLocation.time},${newLocation.latitude},${newLocation.longitude},${newLocation.altitude},${newLocation.accuracy}\n"
+                )
+            } catch (_: Exception) { locationStatus = "Trajeto em memória; falha ao salvar localmente" }
+        }
         routePoints = (routePoints + (newLocation.latitude to newLocation.longitude)).takeLast(300)
         location = newLocation
         locationStatus = "Posição atualizada"
