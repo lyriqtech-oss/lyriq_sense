@@ -47,6 +47,7 @@ import java.util.Locale
 import java.time.Instant
 import org.json.JSONObject
 import android.os.SystemClock
+import android.telephony.TelephonyManager
 import java.io.File
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -137,6 +138,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val telemetryTick = object : Runnable {
         override fun run() {
             if (!mqtt.isRunning) return
+            if (!is4g5g()) { stopStreaming(); mqttStatus = "4G/5G indisponível; MQTT interrompido"; return }
             mqtt.publishPayload(brokerTopic, "device", hardware.device())
             mqtt.publishPayload(brokerTopic, "connectivity", hardware.connectivity())
             telemetryHandler.postDelayed(this, 10_000)
@@ -149,6 +151,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val hardwarePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { updateHardware() }
+    private val mobilePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) requestCellularStreaming()
+        else mqttStatus = "Permissão de rede móvel necessária para verificar 4G/5G"
+    }
     private val activityPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) selected?.let(::registerSensor) else message = "Atividade não autorizada" }
@@ -285,6 +293,11 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 if (streamingRequested && !mqtt.isRunning) {
                     try {
                         val config = pendingBroker ?: return@runOnUiThread
+                        if (!is4g5g()) {
+                            stopStreaming()
+                            mqttStatus = "Somente 4G/5G; rede atual incompatível"
+                            return@runOnUiThread
+                        }
                         mqtt.start(config)
                         registerStreamSensors()
                         telemetryHandler.post(telemetryTick)
@@ -455,9 +468,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                                 mqttStatus = "Informe broker, porta e tópico"
                                             } else {
                                                 pendingBroker = BrokerConfig(brokerHost, port, brokerTopic, brokerUser, brokerPassword)
-                                                streamingRequested = true
-                                                mqttStatus = "Aguardando dados móveis (4G/5G)…"
-                                                cellular.request()
+                                                if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
+                                                    requestCellularStreaming()
+                                                else mobilePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                                             }
                                         }
                                     }) { Text(if (streamingRequested) "Parar transmissão" else "Transmitir só por 4G/5G") }
@@ -713,6 +726,21 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         super.onStart()
         selected?.let(::registerSensor)
         startLocation()
+    }
+
+    private fun requestCellularStreaming() {
+        streamingRequested = true
+        mqttStatus = "Aguardando dados móveis (4G/5G)…"
+        cellular.request()
+    }
+
+    private fun is4g5g(): Boolean {
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return false
+        return try {
+            val phone = getSystemService(TELEPHONY_SERVICE) as TelephonyManager
+            phone.dataNetworkType == TelephonyManager.NETWORK_TYPE_LTE ||
+                phone.dataNetworkType == TelephonyManager.NETWORK_TYPE_NR
+        } catch (_: SecurityException) { false }
     }
 
     private fun registerStreamSensors() {
