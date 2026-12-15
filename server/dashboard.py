@@ -38,7 +38,7 @@ def on_message(client, userdata, message):
             return
         source = data.get("source")
         if source not in {"sensor", "gps", "gnss", "gnss_raw", "nmea", "camera",
-                          "camera_event", "connectivity", "device", "audio", "nfc"}:
+                          "camera_event", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "nfc"}:
             return
         entry = {"topic": message.topic, "message": data}
         encoded = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
