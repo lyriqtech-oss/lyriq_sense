@@ -62,6 +62,7 @@ import androidx.camera.video.VideoRecordEvent
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
@@ -594,9 +595,15 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             val targetWidth = 320
             val targetHeight = (height * targetWidth / width).coerceAtLeast(1)
             val scaled = Bitmap.createScaledBitmap(full, targetWidth, targetHeight, true)
+            val angle = frame.imageInfo.rotationDegrees
+            val upright = if (angle == 0) scaled else Bitmap.createBitmap(
+                scaled, 0, 0, scaled.width, scaled.height,
+                Matrix().apply { postRotate(angle.toFloat()) }, true
+            )
             val output = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 45, output)
-            mqtt.publishFrame(brokerTopic, output.toByteArray(), targetWidth, targetHeight)
+            upright.compress(Bitmap.CompressFormat.JPEG, 45, output)
+            mqtt.publishFrame(brokerTopic, output.toByteArray(), upright.width, upright.height)
+            if (upright !== scaled) upright.recycle()
             if (scaled !== full) scaled.recycle()
             full.recycle()
         } catch (_: Exception) {
