@@ -6,8 +6,8 @@ Aplicativo Android nativo para descoberta e monitoramento de sensores acessívei
 
 - Descoberta dinâmica do SensorManager, incluindo sensores do fabricante expostos ao aplicativo.
 - Leitura do sensor selecionado com valores, precisão e frequência efetiva.
-- GPS em tempo real, quando autorizado e disponível, com latitude, longitude, altitude, velocidade e precisão.\n- Publicação MQTT 5 com TLS dos sensores contínuos e GPS, enquanto o app está aberto.
-- Contagem de satélites GNSS visíveis e usados na posição.
+- GPS em tempo real, quando autorizado e disponível, com latitude, longitude, altitude, velocidade e precisão.\n- Publicação MQTT 5 com TLS dos sensores contínuos, GPS, satélites GNSS e metadados de hardware, enquanto o app está aberto.
+- Contagem de satélites GNSS visíveis e usados na posição; mensagens por satélite com SVID, constelação, azimute, elevação e C/N0.\n- Descoberta de câmeras via Camera2, prévia e fotografia JPEG via CameraX; fotos permanecem privadas no aparelho.\n- Nível RMS/pico relativo do microfone com autorização explícita, leitura de tags NFC, status Bluetooth e detalhes da conexão Wi-Fi autorizados, bateria e identificação do aparelho.
 - Sessões CSV em armazenamento privado do aplicativo com amostras do sensor selecionado e posições GPS.
 - Exportação de sessões finalizadas por meio do seletor de arquivos do Android.
 
@@ -15,7 +15,7 @@ A leitura ocorre com a tela ativa. Ao sair do aplicativo, a gravação é finali
 
 ## MQTT para VPS
 
-Na tela **Transmissão MQTT**, informe o domínio do broker, porta TLS (padrão 8883), tópico base e credenciais. Toque em **Conectar e transmitir**. O app publica todos os sensores contínuos e de alteração disponíveis em `<tópico>/sensor` e posições GPS autorizadas em `<tópico>/gps`, em JSON UTF-8. Cada mensagem inclui `schema`, `device_id`, `utc_ms`, `elapsed_ns`, `source`, `name`, `values` e `accuracy`. Valores não disponíveis no GPS aparecem como `null`. QoS 1 pode produzir duplicatas; use `device_id` e timestamps para deduplicar no servidor.
+Na tela **Transmissão MQTT**, informe o domínio do broker, porta TLS (padrão 8883), tópico base e credenciais. Toque em **Conectar e transmitir**. O app publica todos os sensores contínuos e de alteração disponíveis em `<tópico>/sensor` e posições GPS autorizadas em `<tópico>/gps`; os tópicos adicionais incluem `gnss`, `audio`, `nfc`, `camera`, `camera_event`, `connectivity` e `device`, em JSON UTF-8. Mensagens de sensor/GPS/GNSS incluem `schema`, `device_id`, `utc_ms`, `elapsed_ns`, `source`, `name`, `values` e `accuracy`. Mensagens dos outros módulos usam o objeto `data`. Fotos não são enviadas; apenas um evento com nome e tamanho do arquivo. Valores não disponíveis no GPS aparecem como `null`. QoS 1 pode produzir duplicatas; use `device_id` e timestamps para deduplicar no servidor.
 
 O broker precisa aceitar MQTT 5 com TLS e certificado confiável para o domínio usado no app. Não desative a verificação do certificado. O app não salva credenciais; é preciso informá-las novamente ao iniciar. A transmissão para ao sair da tela. A fila de rede tem 256 mensagens; leituras excedentes ou feitas enquanto desconectado são descartadas e não são reenviadas. O CSV local continua sendo um mecanismo separado.
 
@@ -32,7 +32,7 @@ export SENSE_OUTPUT_DIR='./data'
 .venv/bin/python server/mqtt_capture.py
 ```
 
-Ele assina `<tópico>/+` e cria arquivos JSONL diários por sessão de conexão, sob `SENSE_OUTPUT_DIR`. Configure usuários e ACLs distintos para publicação no Android e leitura no assinante; proteja as variáveis de ambiente e restrinja o acesso ao diretório. Para uso contínuo, execute o assinante via systemd ou outro supervisor. A instalação/configuração do broker e do assinante na sua VPS ainda depende do domínio e do acesso ao servidor.
+Ele assina `<tópico>/+` e cria arquivos JSONL diários por conexão, sob `SENSE_OUTPUT_DIR`. Configure usuários e ACLs distintos para publicação no Android e leitura no assinante; proteja as variáveis de ambiente e restrinja o acesso ao diretório. Para uso contínuo, execute o assinante via systemd ou outro supervisor. A instalação/configuração do broker e do assinante na sua VPS ainda depende do domínio e do acesso ao servidor.
 
 ## Compilar
 
@@ -42,4 +42,4 @@ Ainda não houve compilação nem teste no Galaxy S24 FE neste ambiente.
 
 ## Próximas etapas na ordem do escopo
 
-GNSS detalhado (constelações, medições brutas, NMEA, sky plot), trajetória e formatos GPX/KML; câmera; áudio; sensores ambientais; bateria; conectividade; sessões multimodais; gráficos e reprodução. Cada módulo será acrescentado conforme as capacidades reais do dispositivo.
+GNSS bruto e NMEA, sky plot, trajetória e formatos GPX/KML; vídeo, streaming de frames, WAV/FFT, varredura BLE e Wi-Fi, NDEF, rede celular, UWB, sessões multimodais, gráficos e reprodução. Diagnósticos iniciais não equivalem aos módulos completos do documento. Cada módulo será acrescentado conforme as capacidades reais do dispositivo.
