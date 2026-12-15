@@ -74,6 +74,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var recording: Recording? = null
     private var videoStatus by mutableStateOf("Vídeo desligado")
     private var photoStatus by mutableStateOf("")
+    private var lastPhoto: File? = null
+    private var lastVideo: File? = null
     private var cameraInfo by mutableStateOf("Não consultado")
     private var networkInfo by mutableStateOf("Não consultado")
     private var scanInfo by mutableStateOf("Nenhuma busca ativa")
@@ -145,6 +147,20 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) audioInfo = hardware.startAudio() else audioInfo = "Microfone não autorizado" }
+    private val photoExport = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("image/jpeg")
+    ) { uri -> if (uri != null) lastPhoto?.let { file ->
+        try { contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+            photoStatus = "Foto exportada"
+        } catch (error: Exception) { photoStatus = "Falha na exportação: ${error.localizedMessage}" }
+    } }
+    private val videoExport = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("video/mp4")
+    ) { uri -> if (uri != null) lastVideo?.let { file ->
+        try { contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+            videoStatus = "Vídeo exportado"
+        } catch (error: Exception) { videoStatus = "Falha na exportação: ${error.localizedMessage}" }
+    } }
     private val gpxLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/gpx+xml")
     ) { uri ->
@@ -361,6 +377,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     }
                                 }) { Text("Alternar câmera") }
                                 Button(onClick = { toggleVideo() }) { Text(if (recording == null) "Gravar vídeo (sem áudio)" else "Parar vídeo") }
+                                if (lastPhoto != null) Button(onClick = { photoExport.launch(lastPhoto!!.name) }) { Text("Exportar foto") }
+                                if (lastVideo != null) Button(onClick = { videoExport.launch(lastVideo!!.name) }) { Text("Exportar vídeo") }
                             }
                         }
                         item {
@@ -487,6 +505,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                         recording = null
                         videoStatus = if (event.hasError()) "Falha no vídeo: ${event.error}"
                             else "Vídeo salvo: ${file.name}"
+                        if (!event.hasError()) lastVideo = file
                         if (!event.hasError()) mqtt.publishPayload(brokerTopic, "camera_event",
                             JSONObject().put("video_file_name", file.name)
                                 .put("size_bytes", file.length()))
@@ -506,6 +525,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(options, mainExecutor, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                lastPhoto = file
                 photoStatus = "Foto salva no armazenamento privado: ${file.name}"
                 mqtt.publishPayload(brokerTopic, "camera_event",
                     JSONObject().put("file_name", file.name).put("size_bytes", file.length())
