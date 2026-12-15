@@ -99,6 +99,14 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
         if (!queue.offer(topic to json)) dropped.incrementAndGet()
     }
 
+    fun publishPayload(baseTopic: String, kind: String, payload: JSONObject) {
+        if (!running || !connected) return
+        val envelope = JSONObject().put("schema", 1).put("device_id", deviceId)
+            .put("utc_ms", System.currentTimeMillis()).put("source", kind)
+            .put("data", payload)
+        if (!queue.offer("${baseTopic.trimEnd('/')}/$kind" to envelope.toString())) dropped.incrementAndGet()
+    }
+
     fun stop() {
         running = false
         queue.clear()
