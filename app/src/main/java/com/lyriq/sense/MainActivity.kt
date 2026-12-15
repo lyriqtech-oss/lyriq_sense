@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             runOnUiThread {
                 if (kind == "audio") audioInfo = "Nível RMS relativo: " +
                     String.format(Locale.US, "%.3f", data.optDouble("rms_relative"))
-                if (kind == "nfc") nfcInfo = "Tag detectada: " + data.optString("tag_id_hex")
+                if (kind == "nfc") nfcInfo = "Tag detectada • tecnologias: " + data.optInt("technology_count")
             }
         }
         updateHardware()
