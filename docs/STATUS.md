@@ -7,7 +7,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Descoberta SensorManager | Parcial | Lista dinâmica, sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz, gráfico do primeiro canal e unidades conhecidas. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
 | Movimento e orientação | Parcial | Valores brutos e roll/pitch aproximados pelo acelerômetro. Faltam yaw, fusão, filtros, referência e coordenadas. |
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
-| GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX. Faltam mapa offline, KML e persistência de trajetos. |
+| GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Faltam mapa offline e persistência de trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam sky plot, campos completos, integridade e suporte verificado no S24 FE. |
 | Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Nenhum frame/foto/vídeo é enviado por MQTT. |
 | Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Faltam WAV/PCM exportável, FFT, espectrograma, gravação e sincronização. |
@@ -15,14 +15,14 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência e alertas. Diagnóstico periódico a cada 10 s quando MQTT está ativo. |
 | Wi-Fi | Parcial | Estado e dados da conexão autorizada (RSSI, frequência, link speed). Busca solicitada pelo usuário com contagem e RSSI agregados. Faltam canal, latência, detalhes locais das redes e histórico. SSID não é enviado ao MQTT. |
 | Bluetooth | Parcial | Disponibilidade e estado com permissão. Busca BLE por 10 s com contagem e RSSI agregado. Faltam GATT, conexões externas e detalhes de dispositivos. |
-| Rede móvel | Pendente | Tipo da rede de dados com READ_PHONE_STATE. Faltam células, RSRP/RSRQ/SINR e histórico. |
+| Rede móvel | Pendente | Tipo da rede de dados e sinal agregado RSRP/RSRQ/SINR da célula registrada com permissões. Faltam histórico e detalhes locais das células. |
 | NFC | Parcial | Modo leitor com detecção de tags e tecnologias. Faltam NDEF e exportação; ID da tag não é enviado. |
 | UWB | Pendente | Sem descoberta/uso. |
 | Hardware e sistema | Parcial | Modelo, fabricante, API, ABIs e bateria. Faltam memória, armazenamento, tela, térmico e diagnóstico de desempenho. |
 | Toque e biometria | Pendente | Sem painel multitouch, sensores corporais externos ou Health Connect. |
 | Engine, frequência, sincronização | Parcial | Listener simples, timestamps UTC/monotônico e fila MQTT limitada. Faltam providers, gestão de taxa, correlação temporal e perda por fonte. |
 | Sessões | Parcial | CSV privado do sensor selecionado e GPS, exportável por SAF. Faltam perfis, marcadores, mídia, recuperação, reprodução e ZIP multimodal. |
-| Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
+| Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal, e o site tem trajetória e sky plot GNSS; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
 | Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; não há reconexão persistente, buffer durável, vídeo/áudio bruto ou WebSocket/REST no app. |
 | Site de monitoramento | Parcial | Painel local com SSE mostrando mensagens MQTT recebidas. Sem hospedagem/configuração na VPS, autenticação própria, vídeo ou áudio remoto. |
 | Automações e integração Lyriq | Pendente | Sem regras locais, Lyriq ID/Core/Agent Center, ROS ou demais integrações. |
