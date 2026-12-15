@@ -1,0 +1,170 @@
+package com.lyriq.sense
+
+import android.Manifest
+import android.app.Activity
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.net.wifi.WifiManager
+import android.nfc.NfcAdapter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.sqrt
+
+/** Public API discovery. No capture or network scan is started by discovery. */
+class HardwareModules(private val activity: Activity, private val emit: (String, JSONObject) -> Unit) {
+    private val cameraManager = activity.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    private val bluetooth = activity.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    private val wifi = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    private val battery = activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+    private val nfc = NfcAdapter.getDefaultAdapter(activity)
+    private var audioThread: Thread? = null
+    @Volatile private var audioRunning = false
+    private var nfcReading = false
+
+    fun camera(): JSONObject {
+        val cameras = JSONArray()
+        try {
+            for (id in cameraManager.cameraIdList) {
+                val characteristics = cameraManager.getCameraCharacteristics(id)
+                val item = JSONObject().put("id", id)
+                    .put("facing", characteristics.get(CameraCharacteristics.LENS_FACING))
+                    .put("orientation_degrees", characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION))
+                characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.let {
+                    item.put("focal_lengths_mm", JSONArray(it.toList()))
+                }
+                characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)?.let {
+                    item.put("pixel_array", "${it.width}x${it.height}")
+                }
+                cameras.put(item)
+            }
+        } catch (error: Exception) {
+            return JSONObject().put("status", "indisponível: ${error.javaClass.simpleName}")
+        }
+        return JSONObject().put("status", "metadados; captura desativada").put("cameras", cameras)
+    }
+
+    fun connectivity(): JSONObject {
+        val result = JSONObject()
+        result.put("wifi_enabled", wifi.isWifiEnabled)
+        val wifiInfo = JSONObject()
+        if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val info = wifi.connectionInfo
+                wifiInfo.put("rssi_dbm", info.rssi)
+                    .put("frequency_mhz", info.frequency)
+                    .put("link_speed_mbps", info.linkSpeed)
+                if (info.ssid != WifiManager.UNKNOWN_SSID) wifiInfo.put("ssid", info.ssid)
+            } catch (_: SecurityException) { wifiInfo.put("status", "permissão insuficiente") }
+        } else {
+            wifiInfo.put("status", "localização precisa necessária para detalhes da rede")
+        }
+        result.put("wifi", wifiInfo)
+        result.put("bluetooth_supported", bluetooth.adapter != null)
+        if (activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+            try { result.put("bluetooth_enabled", bluetooth.adapter?.isEnabled ?: false) }
+            catch (_: SecurityException) { result.put("bluetooth_status", "permissão insuficiente") }
+        } else {
+            result.put("bluetooth_status", "permissão Bluetooth necessária")
+        }
+        result.put("nfc_supported", nfc != null)
+        result.put("nfc_enabled", nfc?.isEnabled ?: false)
+        return result
+    }
+
+    fun device(): JSONObject = JSONObject()
+        .put("manufacturer", Build.MANUFACTURER)
+        .put("model", Build.MODEL)
+        .put("android_api", Build.VERSION.SDK_INT)
+        .put("abis", JSONArray(Build.SUPPORTED_ABIS.toList()))
+        .put("battery_percent", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            .takeIf { it >= 0 } ?: JSONObject.NULL)
+        .put("battery_current_ua", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            .takeIf { it != Int.MIN_VALUE } ?: JSONObject.NULL)
+
+    fun startNfc(): String {
+        val adapter = nfc ?: return "NFC indisponível"
+        if (!adapter.isEnabled) return "Ative o NFC no dispositivo"
+        if (nfcReading) return "Leitor NFC ativo"
+        adapter.enableReaderMode(activity, { tag ->
+            val payload = JSONObject()
+                .put("technologies", JSONArray(tag.techList.toList()))
+                .put("tag_id_hex", tag.id.joinToString("") { "%02x".format(it) })
+            emit("nfc", payload)
+        }, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
+            NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
+        nfcReading = true
+        return "Leitor NFC ativo: aproxime uma tag"
+    }
+
+    fun stopNfc() {
+        if (nfcReading) nfc?.disableReaderMode(activity)
+        nfcReading = false
+    }
+
+    @Suppress("MissingPermission")
+    fun startAudio(): String {
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return "Autorize o microfone"
+        }
+        if (audioRunning) return "Microfone ativo"
+        val sampleRate = 16000
+        val minimum = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT)
+        if (minimum <= 0) return "Formato de áudio indisponível"
+        audioRunning = true
+        audioThread = Thread {
+            var record: AudioRecord? = null
+            try {
+                record = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minimum * 2)
+                if (record.state != AudioRecord.STATE_INITIALIZED) return@Thread
+                record.startRecording()
+                val samples = ShortArray(minimum / 2)
+                while (audioRunning) {
+                    val count = record.read(samples, 0, samples.size)
+                    if (count > 0) {
+                        var energy = 0.0
+                        var peak = 0
+                        for (i in 0 until count) {
+                            val value = samples[i].toInt()
+                            energy += value.toDouble() * value
+                            peak = maxOf(peak, kotlin.math.abs(value))
+                        }
+                        val rms = sqrt(energy / count) / 32768.0
+                        emit("audio", JSONObject().put("rms_relative", rms)
+                            .put("peak_relative", peak / 32768.0)
+                            .put("sample_rate_hz", sampleRate)
+                            .put("elapsed_ns", SystemClock.elapsedRealtimeNanos()))
+                    }
+                }
+            } catch (error: Exception) {
+                emit("audio_error", JSONObject().put("error", error.javaClass.simpleName))
+            } finally {
+                try { record?.stop() } catch (_: Exception) {}
+                record?.release()
+                audioRunning = false
+            }
+        }.apply { name = "lyriq-audio"; start() }
+        return "Microfone ativo • nível relativo, não dB SPL"
+    }
+
+    fun stopAudio() {
+        audioRunning = false
+        audioThread?.interrupt()
+        audioThread = null
+    }
+
+    fun stop() {
+        stopAudio()
+        stopNfc()
+    }
+}
