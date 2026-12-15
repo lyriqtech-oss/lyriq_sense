@@ -15,6 +15,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
+import android.nfc.tech.Ndef
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
@@ -170,6 +171,24 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             val payload = JSONObject()
                 .put("technologies", JSONArray(tag.techList.toList()))
 .put("technology_count", tag.techList.size)
+            try {
+                Ndef.get(tag)?.let { ndef ->
+                    ndef.connect()
+                    try {
+                        val records = ndef.ndefMessage?.records.orEmpty()
+                        payload.put("ndef_record_count", records.size)
+                        payload.put("ndef_records", JSONArray().apply {
+                            records.forEach { record ->
+                                put(JSONObject().put("tnf", record.tnf.toInt())
+                                    .put("type", String(record.type, Charsets.US_ASCII))
+                                    .put("payload_bytes", record.payload.size))
+                            }
+                        })
+                    } finally { ndef.close() }
+                }
+            } catch (error: Exception) {
+                payload.put("ndef_status", error.javaClass.simpleName)
+            }
             emit("nfc", payload)
         }, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
