@@ -29,6 +29,10 @@ import android.telephony.CellInfoNr
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Public API discovery. No capture or network scan is started by discovery. */
 class HardwareModules(private val activity: Activity, private val emit: (String, JSONObject) -> Unit) {
@@ -39,6 +43,8 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
     private val nfc = NfcAdapter.getDefaultAdapter(activity)
     private var audioThread: Thread? = null
     @Volatile private var audioRunning = false
+    private var wavBuffer: ByteArrayOutputStream? = null
+    private var wavUntilNs = 0L
     private var nfcReading = false
     private var bleScanning = false
     private var bleCount = 0
@@ -243,6 +249,16 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                 while (audioRunning) {
                     val count = record.read(samples, 0, samples.size)
                     if (count > 0) {
+                        synchronized(this@HardwareModules) {
+                            wavBuffer?.let { buffer ->
+                                for (i in 0 until count) {
+                                    val sample = samples[i].toInt()
+                                    buffer.write(sample and 0xff)
+                                    buffer.write((sample ushr 8) and 0xff)
+                                }
+                                if (SystemClock.elapsedRealtimeNanos() >= wavUntilNs) finishWav()
+                            }
+                        }
                         var energy = 0.0
                         var peak = 0
                         for (i in 0 until count) {
@@ -260,12 +276,42 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             } catch (error: Exception) {
                 emit("audio_error", JSONObject().put("error", error.javaClass.simpleName))
             } finally {
+                synchronized(this@HardwareModules) { finishWav() }
                 try { record?.stop() } catch (_: Exception) {}
                 record?.release()
                 audioRunning = false
             }
         }.apply { name = "lyriq-audio"; start() }
         return "Microfone ativo • nível relativo, não dB SPL"
+    }
+
+    @Synchronized
+    fun startWavCapture(): String {
+        if (!audioRunning) return "Inicie o microfone antes de gravar"
+        if (wavBuffer != null) return "Gravação WAV em andamento"
+        wavBuffer = ByteArrayOutputStream(320_000)
+        wavUntilNs = SystemClock.elapsedRealtimeNanos() + 10_000_000_000L
+        return "Gravando 10 segundos de áudio local"
+    }
+
+    private fun finishWav() {
+        val pcm = wavBuffer?.toByteArray() ?: return
+        wavBuffer = null
+        if (pcm.isEmpty()) return
+        try {
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + pcm.size)
+            header.put("WAVEfmt ".toByteArray(Charsets.US_ASCII)).putInt(16)
+            header.putShort(1.toShort()).putShort(1.toShort())
+            header.putInt(16000).putInt(32000).putShort(2.toShort()).putShort(16.toShort())
+            header.put("data".toByteArray(Charsets.US_ASCII)).putInt(pcm.size)
+            val folder = File(activity.filesDir, "audio").apply { mkdirs() }
+            val file = File(folder, "sense-${System.currentTimeMillis()}.wav")
+            file.outputStream().use { it.write(header.array()); it.write(pcm) }
+            emit("audio_file", JSONObject().put("file_name", file.name).put("size_bytes", file.length()))
+        } catch (error: Exception) {
+            emit("audio_error", JSONObject().put("error", error.javaClass.simpleName))
+        }
     }
 
     fun stopAudio() {
