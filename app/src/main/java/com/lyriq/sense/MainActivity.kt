@@ -6,6 +6,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.location.GnssStatus
 import android.location.GnssMeasurementsEvent
 import android.location.OnNmeaMessageListener
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +84,24 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var accuracy by mutableStateOf<Int?>(null)
     private var frequency by mutableStateOf<Double?>(null)
     private var lastTimestamp = 0L
+    private var requestedHz by mutableStateOf(20)
+    private var selectedSamples by mutableStateOf(0L)
+    private var orientationText by mutableStateOf("Indisponível")
+    private var distanceMeters by mutableStateOf(0f)
+    private var previousLocation: Location? = null
+    private val track = mutableListOf<Location>()
+    private val triggerListener = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent) {
+            if (event.sensor != selected) return
+            runOnUiThread {
+                values = event.values.toList()
+                selectedSamples++
+                message = "Disparo recebido • toque no sensor para armar novamente"
+            }
+            mqtt.publish(brokerTopic, "sensor", event.sensor.stringType,
+                event.timestamp, event.values.map { it.toDouble() }.toDoubleArray(), "disparo")
+        }
+    }
     private var location by mutableStateOf<Location?>(null)
     private var satellites by mutableStateOf("Aguardando GNSS")
     private var locationStatus by mutableStateOf("Permissão de localização necessária")
@@ -201,6 +222,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Altitude: ${if (it.hasAltitude()) "${format(it.altitude)} m" else "indisponível"}")
                                         Text("Velocidade: ${if (it.hasSpeed()) "${format(it.speed * 3.6)} km/h" else "indisponível"}")
                                         Text("Direção: ${if (it.hasBearing()) "${format(it.bearing.toDouble())}°" else "indisponível"}")
+                                        Text("Distância do trajeto: ${format(distanceMeters.toDouble())} m • pontos: ${track.size}")
                                     }
                                     Button(onClick = { permissionLauncher.launch(arrayOf(
                                         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -342,7 +364,19 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Wake-up: ${if (sensor.isWakeUpSensor) "sim" else "não"}")
                                         Text("Valores: ${if (values.isEmpty()) "aguardando amostra" else values.joinToString { format(it.toDouble()) }}")
                                         Text("Precisão: ${accuracy?.toString() ?: "indisponível"}")
+                                        Text("Frequência solicitada: $requestedHz Hz • recebidas: $selectedSamples")
                                         Text("Frequência efetiva: ${frequency?.let { "${format(it)} Hz" } ?: "aguardando amostras"}")
+                                        if (sensor.type == Sensor.TYPE_ACCELEROMETER) Text("Inclinação aproximada: $orientationText")
+                                        if (sensor.reportingMode != Sensor.REPORTING_MODE_ONE_SHOT) {
+                                            androidx.compose.foundation.layout.Row {
+                                                listOf(1, 10, 20, 50, 100).forEach { hz ->
+                                                    TextButton(onClick = {
+                                                        requestedHz = hz
+                                                        select(sensor)
+                                                    }) { Text("$hz") }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -396,7 +430,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
 
     private fun select(sensor: Sensor) {
         manager.unregisterListener(this)
+        manager.cancelTriggerSensor(triggerListener, selected)
         selected = sensor
+        selectedSamples = 0
         values = emptyList()
         accuracy = null
         frequency = null
@@ -408,9 +444,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
 
     private fun registerSensor(sensor: Sensor) {
         if (sensor.reportingMode == Sensor.REPORTING_MODE_ONE_SHOT) {
-            message = "Sensor de disparo único ainda não possui leitura nesta tela"
+            message = if (manager.requestTriggerSensor(triggerListener, sensor))
+                "Sensor armado: aguardando disparo" else "Sensor de disparo indisponível"
         } else {
-            manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+            manager.registerListener(this, sensor, 1_000_000 / requestedHz)
         }
     }
 
@@ -462,6 +499,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
 
     override fun onStop() {
         manager.unregisterListener(this)
+        manager.cancelTriggerSensor(triggerListener, selected)
         stopStreaming()
         hardware.stop()
         cameraController?.unbind()
@@ -484,6 +522,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     }
 
     override fun onLocationChanged(newLocation: Location) {
+        previousLocation?.let { previous ->
+            if (previous.accuracy <= 50f && newLocation.accuracy <= 50f) {
+                val segment = previous.distanceTo(newLocation)
+                if (segment < 1000f) distanceMeters += segment
+            }
+        }
+        previousLocation = newLocation
+        if (track.size < 10000) track.add(newLocation)
         location = newLocation
         locationStatus = "Posição atualizada"
         val payload = listOf(newLocation.latitude, newLocation.longitude,
@@ -505,6 +551,15 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         if (lastTimestamp != 0L && elapsed > 0L) frequency = 1_000_000_000.0 / elapsed
         lastTimestamp = event.timestamp
         values = event.values.toList()
+        selectedSamples++
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3) {
+            val x = event.values[0].toDouble()
+            val y = event.values[1].toDouble()
+            val z = event.values[2].toDouble()
+            val roll = Math.toDegrees(kotlin.math.atan2(y, z))
+            val pitch = Math.toDegrees(kotlin.math.atan2(-x, kotlin.math.sqrt(y * y + z * z)))
+            orientationText = "roll ${format(roll)}° • pitch ${format(pitch)}° (acelerômetro)"
+        }
         accuracy = event.accuracy
         sessions.append(event.timestamp, "sensor", event.sensor.stringType,
             event.values.joinToString(";"), event.accuracy.toString())
