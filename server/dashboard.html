@@ -35,10 +35,11 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 <section class="card"><div class="kicker">NFC</div><div class="value" id="nfc">Aguardando tag</div><div class="meta" id="nfcMeta">Leitor precisa ser iniciado no Android.</div></section>
 <section class="card"><div class="kicker">Bateria</div><div class="value" id="battery">Aguardando dados</div><div class="meta">Último diagnóstico recebido do dispositivo.</div></section>
 <section class="card wide"><div class="kicker">Sensores do Android</div><h2 style="margin-top:12px">Leituras mais recentes</h2><div id="sensorList"><p>Aguardando amostras reais.</p></div></section>
+<section class="card"><div class="kicker">Trajetória GPS</div><div class="meta">Pontos recebidos nesta página</div><canvas id="track" width="500" height="150"></canvas></section>
 <section class="card"><div class="kicker">Sinal selecionado</div><div class="meta" id="chartTitle">Aguardando amostras</div><canvas id="chart" width="500" height="150"></canvas></section>
 </div><div class="note">Uma fonte é marcada como inativa após 15 segundos sem amostras. O painel mostra metadados da câmera e nível do microfone, mas ainda não recebe prévia de imagem, vídeo ou áudio bruto.</div></main>
 <script>
-const $=id=>document.getElementById(id), seen=new Map(), sensors=new Map(), points=[];
+const $=id=>document.getElementById(id), seen=new Map(), sensors=new Map(), points=[], route=[];
 const clean=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(3):'—';
 const stamp=(source)=>{seen.set(source,Date.now())};
 function renderSensor(){const target=$('sensorList');target.replaceChildren();
@@ -52,6 +53,15 @@ function draw(){const c=$('chart'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.wi
   if(points.length<2)return;const min=Math.min(...points),max=Math.max(...points),range=max-min||1;
   ctx.strokeStyle='#c084fc';ctx.lineWidth=2;ctx.beginPath();
   points.forEach((v,i)=>{const x=i/(points.length-1)*c.width,y=c.height-12-(v-min)/range*(c.height-24);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
+function drawRoute(){const c=$('track'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);
+  if(route.length<2)return;const xs=route.map(p=>p[1]),ys=route.map(p=>p[0]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const dx=maxX-minX||.00001,dy=maxY-minY||.00001;
+  ctx.strokeStyle='#22d3ee';ctx.lineWidth=2;ctx.beginPath();
+  route.forEach((p,i)=>{const x=12+(p[1]-minX)/dx*(c.width-24),y=c.height-12-(p[0]-minY)/dy*(c.height-24);
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();
+  const last=route.at(-1);ctx.fillStyle='#4ade80';ctx.beginPath();
+  ctx.arc(12+(last[1]-minX)/dx*(c.width-24),c.height-12-(last[0]-minY)/dy*(c.height-24),4,0,Math.PI*2);ctx.fill();}
 const stream=new EventSource('/events');
 stream.onopen=()=>{$('connection').textContent='Painel conectado • aguardando MQTT'};
 stream.onerror=()=>{$('connection').textContent='Reconectando ao painel…'};
@@ -61,7 +71,7 @@ stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
   stamp(source);
   if(source==='sensor'){sensors.set(m.name||'sensor',m);renderSensor();
     if(typeof v[0]==='number'){points.push(v[0]);if(points.length>120)points.shift();$('chartTitle').textContent=m.name+' • primeiro canal';draw()}}
-  if(source==='gps'){$('gps').textContent=clean(v[0])+', '+clean(v[1]);$('gpsMeta').textContent='Precisão: '+m.accuracy+' m • altitude: '+clean(v[2])+' m'}
+  if(source==='gps'){$('gps').textContent=clean(v[0])+', '+clean(v[1]);$('gpsMeta').textContent='Precisão: '+m.accuracy+' m • altitude: '+clean(v[2])+' m';if(Number.isFinite(v[0])&&Number.isFinite(v[1])){route.push([v[0],v[1]]);if(route.length>300)route.shift();drawRoute()}}
   if(source==='gnss'){$('gnss').textContent='SVID '+clean(v[0]);$('gnssMeta').textContent='Constelação '+clean(v[1])+' • C/N₀ '+clean(v[4])+' dB-Hz • usado: '+(v[5]===1?'sim':'não')}
   if(source==='audio'){$('audio').textContent=clean(d.rms_relative);$('audioMeta').textContent='Pico relativo '+clean(d.peak_relative)+' • 16 kHz mono';$('audioMeter').style.width=Math.min(100,Math.max(0,(d.rms_relative||0)*300))+'%'}
   if(source==='camera'){$('camera').textContent=(d.cameras||[]).length+' câmera(s)';$('cameraMeta').textContent='Metadados detectados; prévia remota ainda não disponível'}
