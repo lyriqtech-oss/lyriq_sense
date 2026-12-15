@@ -20,6 +20,9 @@ import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.telephony.TelephonyManager
+import android.telephony.CellInfo
+import android.telephony.CellInfoLte
+import android.telephony.CellInfoNr
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
@@ -97,7 +100,29 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         }
         val cellular = activity.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         if (activity.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            try { result.put("mobile_data_network_type", cellular.dataNetworkType) }
+            try {
+                result.put("mobile_data_network_type", cellular.dataNetworkType)
+                if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    val registered = cellular.allCellInfo?.firstOrNull { it.isRegistered }
+                    val signal = JSONObject()
+                    when (registered) {
+                        is CellInfoLte -> {
+                            signal.put("radio", "LTE")
+                            signal.put("rsrp_dbm", registered.cellSignalStrength.rsrp.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("rsrq_db", registered.cellSignalStrength.rsrq.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("sinr_db", registered.cellSignalStrength.rssnr.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                        }
+                        is CellInfoNr -> {
+                            signal.put("radio", "NR")
+                            signal.put("rsrp_dbm", registered.cellSignalStrength.ssRsrp.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("rsrq_db", registered.cellSignalStrength.ssRsrq.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                            signal.put("sinr_db", registered.cellSignalStrength.ssSinr.takeIf { it != CellInfo.UNAVAILABLE } ?: JSONObject.NULL)
+                        }
+                        else -> signal.put("status", "sinal indisponível")
+                    }
+                    result.put("mobile_signal", signal)
+                }
+            }
             catch (_: SecurityException) { result.put("mobile_status", "permissão insuficiente") }
         } else result.put("mobile_status", "permissão de telefone necessária")
         result.put("nfc_supported", nfc != null)
