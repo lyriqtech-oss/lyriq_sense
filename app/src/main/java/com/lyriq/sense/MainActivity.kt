@@ -20,6 +20,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.util.Locale
 import java.time.Instant
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var lastTimestamp = 0L
     private var requestedHz by mutableStateOf(20)
     private var selectedSamples by mutableStateOf(0L)
+    private var history by mutableStateOf<List<Float>>(emptyList())
     private var orientationText by mutableStateOf("Indisponível")
     private var distanceMeters by mutableStateOf(0f)
     private var previousLocation: Location? = null
@@ -108,6 +112,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             runOnUiThread {
                 values = event.values.toList()
                 selectedSamples++
+                history = (history + (event.values.firstOrNull() ?: 0f)).takeLast(120)
                 message = "Disparo recebido • toque no sensor para armar novamente"
             }
             mqtt.publish(brokerTopic, "sensor", event.sensor.stringType,
@@ -433,6 +438,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Atraso mínimo: ${sensor.minDelay} µs • FIFO: ${sensor.fifoMaxEventCount}")
                                         Text("Wake-up: ${if (sensor.isWakeUpSensor) "sim" else "não"}")
                                         Text("Valores: ${if (values.isEmpty()) "aguardando amostra" else values.joinToString { format(it.toDouble()) }}")
+                                        Text("Unidade: ${sensorUnit(sensor.type)}")
+                                        SensorChart(history)
                                         Text("Precisão: ${accuracy?.toString() ?: "indisponível"}")
                                         Text("Frequência solicitada: $requestedHz Hz • recebidas: $selectedSamples")
                                         Text("Frequência efetiva: ${frequency?.let { "${format(it)} Hz" } ?: "aguardando amostras"}")
@@ -522,6 +529,36 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         mqtt.publishPayload(brokerTopic, "device", device)
     }
 
+    private fun sensorUnit(type: Int): String = when (type) {
+        Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY -> "m/s²"
+        Sensor.TYPE_GYROSCOPE -> "rad/s"
+        Sensor.TYPE_MAGNETIC_FIELD -> "µT"
+        Sensor.TYPE_LIGHT -> "lx"
+        Sensor.TYPE_PRESSURE -> "hPa"
+        Sensor.TYPE_PROXIMITY -> "cm"
+        Sensor.TYPE_AMBIENT_TEMPERATURE -> "°C"
+        Sensor.TYPE_RELATIVE_HUMIDITY -> "%"
+        Sensor.TYPE_STEP_COUNTER -> "passos"
+        else -> "conforme especificação do sensor"
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun SensorChart(samples: List<Float>) {
+        Canvas(Modifier.fillMaxWidth().height(100.dp)) {
+            if (samples.size < 2) return@Canvas
+            val min = samples.minOrNull() ?: return@Canvas
+            val max = samples.maxOrNull() ?: return@Canvas
+            val range = (max - min).takeIf { it > 0f } ?: 1f
+            val path = Path()
+            samples.forEachIndexed { index, value ->
+                val x = index.toFloat() / (samples.size - 1) * size.width
+                val y = size.height - (value - min) / range * size.height
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, Color(0xFF8B5CF6), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+        }
+    }
+
     private fun format(value: Double) = String.format(Locale.US, "%.4f", value)
 
     private fun select(sensor: Sensor) {
@@ -529,6 +566,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager.cancelTriggerSensor(triggerListener, selected)
         selected = sensor
         selectedSamples = 0
+        history = emptyList()
         values = emptyList()
         accuracy = null
         frequency = null
@@ -664,6 +702,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         lastTimestamp = event.timestamp
         values = event.values.toList()
         selectedSamples++
+        event.values.firstOrNull()?.let { history = (history + it).takeLast(120) }
         if (event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3) {
             val x = event.values[0].toDouble()
             val y = event.values[1].toDouble()
