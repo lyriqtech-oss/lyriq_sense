@@ -129,6 +129,7 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             }
             catch (_: SecurityException) { result.put("mobile_status", "permissão insuficiente") }
         } else result.put("mobile_status", "permissão de telefone necessária")
+        result.put("uwb_supported", activity.packageManager.hasSystemFeature("android.hardware.uwb"))
         result.put("nfc_supported", nfc != null)
         result.put("nfc_enabled", nfc?.isEnabled ?: false)
         return result
