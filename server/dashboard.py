@@ -49,6 +49,8 @@ def on_message(client, userdata, message):
                 latest.pop(next(iter(latest)))
             for receiver in tuple(subscribers):
                 try:
+                    if source == "camera_frame" and receiver.qsize() > 8:
+                        continue
                     receiver.put_nowait(encoded)
                 except queue.Full:
                     pass
