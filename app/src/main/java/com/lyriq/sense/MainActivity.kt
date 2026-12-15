@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private lateinit var locationManager: LocationManager
     private lateinit var sessions: SessionStore
     private lateinit var mqtt: MqttStreamer
+    private lateinit var cellular: CellularTransport
+    private var streamingRequested by mutableStateOf(false)
+    private var pendingBroker: BrokerConfig? = null
     private lateinit var hardware: HardwareModules
     private var cameraController: LifecycleCameraController? = null
     private var cameraPreview by mutableStateOf(false)
@@ -277,6 +280,24 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             mqttStatus = status
             if (status.startsWith("Conectado")) updateHardware()
         } }
+        cellular = CellularTransport(this,
+            onReady = { runOnUiThread {
+                if (streamingRequested && !mqtt.isRunning) {
+                    try {
+                        val config = pendingBroker ?: return@runOnUiThread
+                        mqtt.start(config)
+                        registerStreamSensors()
+                        telemetryHandler.post(telemetryTick)
+                    } catch (error: Exception) {
+                        mqttStatus = error.localizedMessage ?: "Falha MQTT"
+                        stopStreaming()
+                    }
+                }
+            } },
+            onLost = { reason -> runOnUiThread {
+                stopStreaming()
+                mqttStatus = reason
+            } })
         hardware = HardwareModules(this) { kind, data ->
             mqtt.publishPayload(brokerTopic, kind, data)
             runOnUiThread {
@@ -426,23 +447,20 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         singleLine = true)
                                     Text("$mqttStatus • descartadas: ${mqtt.droppedCount}")
                                     Button(onClick = {
-                                        if (mqtt.isRunning) {
+                                        if (streamingRequested) {
                                             stopStreaming()
                                         } else {
                                             val port = brokerPort.toIntOrNull()
-                                            if (port == null) {
-                                                mqttStatus = "Porta inválida"
+                                            if (port == null || brokerHost.isBlank() || brokerTopic.isBlank()) {
+                                                mqttStatus = "Informe broker, porta e tópico"
                                             } else {
-                                                try {
-                                                    mqtt.start(BrokerConfig(brokerHost, port, brokerTopic, brokerUser, brokerPassword))
-                                                    registerStreamSensors()
-                                                    telemetryHandler.post(telemetryTick)
-                                                } catch (error: Exception) {
-                                                    mqttStatus = error.localizedMessage ?: "Configuração inválida"
-                                                }
+                                                pendingBroker = BrokerConfig(brokerHost, port, brokerTopic, brokerUser, brokerPassword)
+                                                streamingRequested = true
+                                                mqttStatus = "Aguardando dados móveis (4G/5G)…"
+                                                cellular.request()
                                             }
                                         }
-                                    }) { Text(if (mqtt.isRunning) "Parar transmissão" else "Conectar e transmitir") }
+                                    }) { Text(if (streamingRequested) "Parar transmissão" else "Transmitir só por 4G/5G") }
                                 }
                             }
                         }
@@ -710,9 +728,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     }
 
     private fun stopStreaming() {
+        streamingRequested = false
+        pendingBroker = null
         manager.unregisterListener(streamListener)
         telemetryHandler.removeCallbacks(telemetryTick)
         mqtt.stop()
+        cellular.stop()
     }
 
     @Suppress("MissingPermission")
