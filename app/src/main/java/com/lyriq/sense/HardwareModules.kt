@@ -62,7 +62,6 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                 wifiInfo.put("rssi_dbm", info.rssi)
                     .put("frequency_mhz", info.frequency)
                     .put("link_speed_mbps", info.linkSpeed)
-                if (info.ssid != WifiManager.UNKNOWN_SSID) wifiInfo.put("ssid", info.ssid)
             } catch (_: SecurityException) { wifiInfo.put("status", "permissão insuficiente") }
         } else {
             wifiInfo.put("status", "localização precisa necessária para detalhes da rede")
@@ -97,7 +96,7 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         adapter.enableReaderMode(activity, { tag ->
             val payload = JSONObject()
                 .put("technologies", JSONArray(tag.techList.toList()))
-                .put("tag_id_hex", tag.id.joinToString("") { "%02x".format(it) })
+.put("technology_count", tag.techList.size)
             emit("nfc", payload)
         }, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
