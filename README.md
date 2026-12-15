@@ -38,7 +38,7 @@ Ele assina `<tópico>/+` e cria arquivos JSONL diários por conexão, sob `SENSE
 
 Abra o projeto no Android Studio com Android SDK 36 e JDK 17. Execute a configuração `app` no dispositivo. O Gradle Wrapper ainda não está incluído; use Gradle 8.13 do ambiente ou gere o wrapper com `gradle wrapper --gradle-version 8.13`.
 
-Ainda não houve compilação nem teste no Galaxy S24 FE neste ambiente.
+O build debug passou no GitHub Actions em 15/12/2026 (Android SDK 36). O APK está no artefato `lyriq-sense-debug` do workflow. Ainda não houve teste em um Galaxy S24 FE físico.
 
 ## Próximas etapas na ordem do escopo
 
