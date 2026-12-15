@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     }
     private var location by mutableStateOf<Location?>(null)
     private var satellites by mutableStateOf("Aguardando GNSS")
+    private var satellitePoints by mutableStateOf<List<Triple<Float, Float, Boolean>>>(emptyList())
+    private var routePoints by mutableStateOf<List<Pair<Double, Double>>>(emptyList())
     private var locationStatus by mutableStateOf("Permissão de localização necessária")
     private var sessionName by mutableStateOf<String?>(null)
     private var savedSessions by mutableStateOf<List<String>>(emptyList())
@@ -226,6 +228,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 if (status.usedInFix(index)) used++
             }
             satellites = "${status.satelliteCount} satélites visíveis • $used usados no fix"
+            satellitePoints = (0 until status.satelliteCount).map { index ->
+                Triple(status.getAzimuthDegrees(index), status.getElevationDegrees(index), status.usedInFix(index))
+            }
             if (mqtt.isRunning) {
                 for (index in 0 until status.satelliteCount) {
                     mqtt.publish(brokerTopic, "gnss", "satellite", SystemClock.elapsedRealtimeNanos(),
@@ -303,6 +308,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     Text("GPS e GNSS", style = MaterialTheme.typography.titleLarge)
                                     Text(locationStatus)
                                     Text(satellites)
+                                    SkyPlot(satellitePoints)
+                                    RoutePlot(routePoints)
                                     location?.let {
                                         Text("Latitude: ${format(it.latitude)} • Longitude: ${format(it.longitude)}")
                                         Text("Precisão horizontal: ${it.accuracy} m • provedor: ${it.provider}")
@@ -576,6 +583,49 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         mqtt.publishPayload(brokerTopic, "device", device)
     }
 
+    @androidx.compose.runtime.Composable
+    private fun SkyPlot(points: List<Triple<Float, Float, Boolean>>) {
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val radius = minOf(cx, cy) - 10f
+            if (radius <= 0f) return@Canvas
+            listOf(1f, .66f, .33f).forEach { fraction ->
+                drawCircle(Color.DarkGray, radius * fraction,
+                    center = androidx.compose.ui.geometry.Offset(cx, cy),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+            }
+            points.forEach { (azimuth, elevation, used) ->
+                val angle = Math.toRadians(azimuth.toDouble())
+                val distance = radius * (90f - elevation.coerceIn(0f, 90f)) / 90f
+                drawCircle(if (used) Color.Green else Color(0xFF8B5CF6), 4f,
+                    androidx.compose.ui.geometry.Offset(
+                        cx + kotlin.math.sin(angle).toFloat() * distance,
+                        cy - kotlin.math.cos(angle).toFloat() * distance))
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun RoutePlot(points: List<Pair<Double, Double>>) {
+        Canvas(Modifier.fillMaxWidth().height(100.dp)) {
+            if (points.size < 2) return@Canvas
+            val minLat = points.minOf { it.first }
+            val maxLat = points.maxOf { it.first }
+            val minLon = points.minOf { it.second }
+            val maxLon = points.maxOf { it.second }
+            val latRange = (maxLat - minLat).takeIf { it > 0 } ?: .00001
+            val lonRange = (maxLon - minLon).takeIf { it > 0 } ?: .00001
+            val path = Path()
+            points.forEachIndexed { index, point ->
+                val x = ((point.second - minLon) / lonRange * size.width).toFloat()
+                val y = (size.height - (point.first - minLat) / latRange * size.height).toFloat()
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, Color.Cyan, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+        }
+    }
+
     private fun sensorUnit(type: Int): String = when (type) {
         Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY -> "m/s²"
         Sensor.TYPE_GYROSCOPE -> "rad/s"
@@ -728,6 +778,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         }
         previousLocation = newLocation
         if (track.size < 10000) track.add(newLocation)
+        routePoints = (routePoints + (newLocation.latitude to newLocation.longitude)).takeLast(300)
         location = newLocation
         locationStatus = "Posição atualizada"
         val payload = listOf(newLocation.latitude, newLocation.longitude,
