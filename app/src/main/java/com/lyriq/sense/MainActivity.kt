@@ -49,6 +49,13 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.view.CameraController
+import androidx.camera.view.video.AudioConfig
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoRecordEvent
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.height
 
@@ -60,6 +67,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private lateinit var hardware: HardwareModules
     private var cameraController: LifecycleCameraController? = null
     private var cameraPreview by mutableStateOf(false)
+    private var recording: Recording? = null
+    private var videoStatus by mutableStateOf("Vídeo desligado")
     private var photoStatus by mutableStateOf("")
     private var cameraInfo by mutableStateOf("Não consultado")
     private var networkInfo by mutableStateOf("Não consultado")
@@ -268,13 +277,13 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     Text("Testes do dispositivo", style = MaterialTheme.typography.titleLarge)
                                     Text("Ative cada fonte para verificar dados reais. O site recebe apenas leituras transmitidas por MQTT.")
                                     Text("Câmera: $cameraInfo")
-                                    Text("Vídeo: captura e prévia remota ainda indisponíveis")
+                                    Text("Vídeo: $videoStatus • prévia remota ainda indisponível")
                                     Button(onClick = {
                                         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                                             hardwarePermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
                                         } else {
                                             cameraPreview = !cameraPreview
-                                            if (!cameraPreview) cameraController?.unbind()
+                                            if (!cameraPreview) { recording?.stop(); cameraController?.unbind() }
                                         }
                                     }) { Text(if (cameraPreview) "Fechar câmera" else "Abrir câmera") }
                                     if (photoStatus.isNotEmpty()) Text(photoStatus)
@@ -326,6 +335,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 AndroidView(
                                     factory = { context ->
                                         val controller = LifecycleCameraController(context)
+                                        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
                                         cameraController = controller
                                         PreviewView(context).apply {
                                             this.controller = controller
@@ -335,6 +345,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     modifier = Modifier.fillMaxWidth().height(300.dp)
                                 )
                                 Button(onClick = { capturePhoto() }) { Text("Capturar foto JPEG") }
+                                Button(onClick = { toggleVideo() }) { Text(if (recording == null) "Gravar vídeo (sem áudio)" else "Parar vídeo") }
                             }
                         }
                         item {
@@ -445,6 +456,32 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         }
     }
 
+    private fun toggleVideo() {
+        recording?.let { it.stop(); recording = null; videoStatus = "Finalizando vídeo"; return }
+        val controller = cameraController ?: return
+        val folder = File(filesDir, "videos").apply { mkdirs() }
+        val file = File(folder, "sense-${System.currentTimeMillis()}.mp4")
+        val output = FileOutputOptions.Builder(file).setFileSizeLimit(100L * 1024 * 1024).build()
+        try {
+            recording = controller.startRecording(output, AudioConfig.AUDIO_DISABLED, mainExecutor) { event ->
+                when (event) {
+                    is VideoRecordEvent.Start -> videoStatus = "Gravando • limite de 60 s / 100 MB"
+                    is VideoRecordEvent.Finalize -> {
+                        recording = null
+                        videoStatus = if (event.hasError()) "Falha no vídeo: ${event.error}"
+                            else "Vídeo salvo: ${file.name}"
+                        if (!event.hasError()) mqtt.publishPayload(brokerTopic, "camera_event",
+                            JSONObject().put("video_file_name", file.name)
+                                .put("size_bytes", file.length()))
+                    }
+                }
+            }
+            Handler(Looper.getMainLooper()).postDelayed({ recording?.stop() }, 60_000)
+        } catch (error: Exception) {
+            videoStatus = "Vídeo indisponível: ${error.localizedMessage}"
+        }
+    }
+
     private fun capturePhoto() {
         val controller = cameraController ?: return
         val directory = File(filesDir, "photos").apply { mkdirs() }
@@ -551,6 +588,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager.cancelTriggerSensor(triggerListener, selected)
         stopStreaming()
         hardware.stop()
+        recording?.stop()
+        recording = null
         cameraController?.unbind()
         cameraPreview = false
         audioInfo = "Microfone desligado"
