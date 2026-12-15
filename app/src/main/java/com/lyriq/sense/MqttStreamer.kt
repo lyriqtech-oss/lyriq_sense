@@ -1,7 +1,6 @@
 package com.lyriq.sense
 
 import com.hivemq.client.mqtt.MqttClient
-import com.hivemq.client.mqtt.MqttGlobalPublishFilter
 import com.hivemq.client.mqtt.datatypes.MqttQos
 import com.hivemq.client.mqtt.mqtt5.Mqtt5BlockingClient
 import org.json.JSONArray
@@ -93,7 +92,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
             .put("elapsed_ns", elapsedNs)
             .put("source", kind)
             .put("name", name)
-            .put("values", JSONArray(values.toList()))
+            .put("values", JSONArray().apply { values.forEach { put(if (it.isFinite()) it else JSONObject.NULL) } })
             .put("accuracy", accuracy)
             .toString()
         val topic = "${baseTopic.trimEnd('/')}/$kind"
