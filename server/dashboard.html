@@ -32,6 +32,7 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 <section class="card"><div class="kicker">Câmera • teste</div><div class="value" id="camera">Aguardando diagnóstico</div><div class="meta" id="cameraMeta">A foto fica no aparelho; só o evento da captura é enviado.</div></section>
 <section class="card"><div class="kicker">Vídeo • teste</div><div class="value warn">Ainda indisponível</div><div class="meta">O app ainda não transmite vídeo. Esta tela não simula uma prévia.</div></section>
 <section class="card"><div class="kicker">Wi-Fi / Bluetooth</div><div class="value" id="radio">Aguardando dados</div><div class="meta" id="radioMeta">Diagnóstico recebido do aparelho.</div></section>
+<section class="card"><div class="kicker">Rede móvel</div><div class="value" id="mobile">Aguardando dados</div><div class="meta" id="mobileMeta">Sinal LTE/5G quando disponível.</div></section>
 <section class="card"><div class="kicker">NFC</div><div class="value" id="nfc">Aguardando tag</div><div class="meta" id="nfcMeta">Leitor precisa ser iniciado no Android.</div></section>
 <section class="card"><div class="kicker">Bateria</div><div class="value" id="battery">Aguardando dados</div><div class="meta">Último diagnóstico recebido do dispositivo.</div></section>
 <section class="card wide"><div class="kicker">Sensores do Android</div><h2 style="margin-top:12px">Leituras mais recentes</h2><div id="sensorList"><p>Aguardando amostras reais.</p></div></section>
@@ -76,7 +77,7 @@ stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
   if(source==='audio'){$('audio').textContent=clean(d.rms_relative);$('audioMeta').textContent='Pico relativo '+clean(d.peak_relative)+' • 16 kHz mono';$('audioMeter').style.width=Math.min(100,Math.max(0,(d.rms_relative||0)*300))+'%'}
   if(source==='camera'){$('camera').textContent=(d.cameras||[]).length+' câmera(s)';$('cameraMeta').textContent='Metadados detectados; prévia remota ainda não disponível'}
   if(source==='camera_event'){$('cameraMeta').textContent='Foto capturada: '+(d.file_name||'arquivo local')}
-  if(source==='connectivity'){$('radio').textContent='Wi-Fi '+(d.wifi_enabled?'ativo':'inativo')+' • BT '+(d.bluetooth_enabled?'ativo':'inativo');$('radioMeta').textContent='RSSI '+(d.wifi?.rssi_dbm??'—')+' dBm'}
+  if(source==='connectivity'){$('radio').textContent='Wi-Fi '+(d.wifi_enabled?'ativo':'inativo')+' • BT '+(d.bluetooth_enabled?'ativo':'inativo');$('radioMeta').textContent='RSSI '+(d.wifi?.rssi_dbm??'—')+' dBm';$('mobile').textContent=d.mobile_signal?.radio||'Indisponível';$('mobileMeta').textContent='RSRP '+(d.mobile_signal?.rsrp_dbm??'—')+' dBm • RSRQ '+(d.mobile_signal?.rsrq_db??'—')+' dB • SINR '+(d.mobile_signal?.sinr_db??'—')+' dB'}
   if(source==='ble_scan'||source==='wifi_scan'){$('radioMeta').textContent=source.toUpperCase()+': '+(d.results??'—')+' resultados • melhor RSSI '+(d.strongest_rssi_dbm??'—')+' dBm'}
   if(source==='device'){$('device').textContent=[d.manufacturer,d.model].filter(Boolean).join(' ')||'Dispositivo';$('deviceMeta').textContent='Android API '+(d.android_api??'—');$('battery').textContent=(d.battery_percent??'—')+'%'}
   if(source==='nfc'){$('nfc').textContent='Tag detectada';$('nfcMeta').textContent=(d.technologies||[]).join(', ')||'Tecnologia não informada'}
