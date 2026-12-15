@@ -7,6 +7,9 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.GnssStatus
+import android.location.GnssMeasurementsEvent
+import android.location.OnNmeaMessageListener
+import org.json.JSONArray
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -131,6 +134,27 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 }
             }
         }
+    }
+
+    private val measurementsCallback = object : GnssMeasurementsEvent.Callback() {
+        override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
+            val samples = JSONArray()
+            for (measurement in event.measurements) {
+                samples.put(JSONObject()
+                    .put("svid", measurement.svid)
+                    .put("constellation", measurement.constellationType)
+                    .put("cn0_dbhz", measurement.cn0DbHz)
+                    .put("pseudorange_rate_mps", measurement.pseudorangeRateMetersPerSecond)
+                    .put("state", measurement.state))
+            }
+            mqtt.publishPayload(brokerTopic, "gnss_raw", JSONObject()
+                .put("elapsed_ns", SystemClock.elapsedRealtimeNanos())
+                .put("measurements", samples))
+        }
+    }
+    private val nmeaListener = OnNmeaMessageListener { sentence, timestamp ->
+        mqtt.publishPayload(brokerTopic, "nmea", JSONObject()
+            .put("elapsed_ms", timestamp).put("sentence", sentence))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -422,6 +446,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             locationManager.unregisterGnssStatusCallback(gnssCallback)
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
             locationManager.registerGnssStatusCallback(gnssCallback, mainExecutor)
+            try { locationManager.registerGnssMeasurementsCallback(mainExecutor, measurementsCallback) }
+            catch (_: RuntimeException) { /* Raw measurements unavailable */ }
+            try { locationManager.addNmeaListener(mainExecutor, nmeaListener) }
+            catch (_: RuntimeException) { /* NMEA unavailable */ }
             locationStatus = "Aguardando posição GPS"
         } catch (error: SecurityException) {
             locationStatus = "Acesso à localização negado"
@@ -440,6 +468,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         nfcInfo = "Leitor NFC desligado"
         locationManager.removeUpdates(this)
         locationManager.unregisterGnssStatusCallback(gnssCallback)
+        locationManager.unregisterGnssMeasurementsCallback(measurementsCallback)
+        locationManager.removeNmeaListener(nmeaListener)
         sessions.stop()
         sessionName = null
         savedSessions = sessions.list()
