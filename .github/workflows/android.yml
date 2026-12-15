@@ -18,6 +18,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Check VPS scripts
+        run: python3 -m py_compile server/dashboard.py server/mqtt_capture.py
       - name: Build APK
         run: gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
