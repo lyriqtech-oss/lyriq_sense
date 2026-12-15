@@ -9,7 +9,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
 | GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Trajeto recente persiste em CSV privado; falta mapa offline e gestão de múltiplos trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam campos completos, integridade e suporte verificado no S24 FE. |
-| Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Prévia JPEG até 2 fps via MQTT quando câmera e transmissão estão ativas; foto original e MP4 são transferidos em blocos MQTT com limite de 100 MB, sem retomada automática de transferência interrompida. |
+| Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Prévia JPEG com alvo até 10 fps via MQTT quando câmera e transmissão estão ativas; foto original e MP4 são transferidos em blocos MQTT com limite de 100 MB, sem retomada automática de transferência interrompida. |
 | Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Há gravação local opcional de 10 s WAV e exportação; faltam FFT, espectrograma e sincronização. |
 | Ambiente | Parcial | SensorManager descobre sensores ambientais disponíveis. Faltam painéis derivados, pressão/altitude de referência e calibração. |
 | Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência e alertas. Diagnóstico periódico a cada 10 s quando MQTT está ativo. |
@@ -23,8 +23,8 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Engine, frequência, sincronização | Parcial | Listener simples, timestamps UTC/monotônico e fila MQTT limitada. Faltam providers, gestão de taxa, correlação temporal e perda por fonte. |
 | Sessões | Parcial | CSV privado do sensor selecionado e GPS, exportável por SAF. Faltam perfis, marcadores, mídia, recuperação, reprodução e ZIP multimodal. |
 | Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal, trajetória e sky plot GNSS; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
-| Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; há reconexão automática durante a sessão; faltam buffer durável e áudio bruto ou WebSocket/REST no app. |
-| Site de monitoramento | Parcial | HTML estático abre offline e importa CSV/JSONL local; SSE/MQTT é opcional. Prévia JPEG remota de baixa taxa; reprodução local de WAV/MP4 exportados no painel. Sem MP4 ou áudio remoto ao vivo. |
+| Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; há reconexão automática durante a sessão; há buffer SQLite limitado a 5.000 mensagens por destino para telemetria durante falhas MQTT, com replay QoS 1; faltam áudio bruto ou WebSocket/REST no app. Quadros e mídia não são persistidos para replay. |
+| Site de monitoramento | Parcial | HTML estático abre offline e importa CSV/JSONL local; SSE/MQTT é opcional. Prévia JPEG remota com FPS efetivo exibido; reprodução local de WAV/MP4 exportados no painel. Sem MP4 ou áudio remoto ao vivo. |
 | Automações e integração Lyriq | Pendente | Sem regras locais, Lyriq ID/Core/Agent Center, ROS ou demais integrações. |
 | Segurança e testes | Parcial | Permissões sob demanda para captura, armazenamento privado e TLS. Build debug em CI. Faltam testes instrumentados, política de privacidade, revisão de segurança e validação física. |
 
