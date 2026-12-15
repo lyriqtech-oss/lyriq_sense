@@ -23,13 +23,15 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 @media(max-width:570px){.grid,#sensorList{grid-template-columns:1fr}.card.wide{grid-column:span 1}h1{font-size:29px}}
 </style></head>
 <body><header><div class="brand"><span class="mark">∿</span> Lyriq Sense <span style="font-weight:400;color:#71717a">/ Live</span></div><div class="sub">Monitoramento remoto dos dados recebidos por MQTT</div></header>
-<main><div class="top"><div><h1>Diagnóstico de sensores</h1><p>Importe uma sessão local sem internet. MQTT é opcional.</p><label class="pill" style="display:inline-block;margin-top:16px;cursor:pointer">Abrir CSV ou JSONL <input id="localFile" type="file" accept=".csv,.jsonl" style="display:none"></label></div><div id="connection" class="pill">Modo offline • aguardando arquivo</div></div>
+<main><div class="top"><div><h1>Diagnóstico de sensores</h1><p>Importe uma sessão local sem internet. MQTT é opcional.</p><label class="pill" style="display:inline-block;margin-top:16px;cursor:pointer">Abrir CSV, JSONL, WAV ou MP4 <input id="localFile" type="file" accept=".csv,.jsonl,.wav,.mp4,audio/wav,video/mp4" style="display:none"></label></div><div id="connection" class="pill">Modo offline • aguardando arquivo</div></div>
 <div class="grid">
 <section class="card"><div class="kicker">Dispositivo</div><div class="value" id="device">Aguardando dados</div><div class="meta" id="deviceMeta">Nenhuma telemetria recebida</div></section>
 <section class="card"><div class="kicker">GPS</div><div class="value" id="gps">Aguardando posição</div><div class="meta" id="gpsMeta">Localização precisa depende de permissão no Android.</div></section>
 <section class="card"><div class="kicker">GNSS</div><div class="value" id="gnss">Aguardando satélites</div><div class="meta" id="gnssMeta">Constelação, sinal e posição dos satélites quando disponíveis.</div></section>
 <section class="card"><div class="kicker">Sky plot GNSS</div><div class="meta">Satélites recebidos por azimute e elevação</div><canvas id="sky" width="500" height="150"></canvas></section>
 <section class="card"><div class="kicker">Microfone • teste</div><div class="value" id="audio">Desligado ou sem dados</div><div class="meta" id="audioMeta">RMS relativo; não é dB SPL calibrado.</div><div class="meter"><span id="audioMeter"></span></div></section>
+<section class="card"><div class="kicker">Áudio local • teste</div><audio id="localAudio" controls style="width:100%;margin-top:18px"></audio><div class="meta">Abra um WAV exportado pelo app.</div></section>
+<section class="card"><div class="kicker">Vídeo local • teste</div><video id="localVideo" controls playsinline style="width:100%;margin-top:18px;border-radius:8px"></video><div class="meta">Abra um MP4 exportado pelo app.</div></section>
 <section class="card"><div class="kicker">Câmera • teste</div><div class="value" id="camera">Aguardando diagnóstico</div><div class="meta" id="cameraMeta">A prévia envia quadros JPEG enquanto a câmera e o MQTT estiverem ativos.</div></section>
 <section class="card"><div class="kicker">Câmera • ao vivo</div><img id="liveFrame" alt="Aguardando quadros da câmera" style="display:block;width:100%;margin-top:12px;border-radius:8px"><div class="meta" id="frameMeta">Abra a câmera e ligue o MQTT no celular.</div></section>
 <section class="card"><div class="kicker">Wi-Fi / Bluetooth</div><div class="value" id="radio">Aguardando dados</div><div class="meta" id="radioMeta">Diagnóstico recebido do aparelho.</div></section>
@@ -102,6 +104,15 @@ function csvFields(line){const result=[];let field='',quoted=false;
   } result.push(field);return result}
 $('localFile').addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file)return;
+  const name=file.name.toLowerCase();
+  if(name.endsWith('.wav')||name.endsWith('.mp4')){
+    const target=$(name.endsWith('.wav')?'localAudio':'localVideo');
+    if(target.dataset.objectUrl) URL.revokeObjectURL(target.dataset.objectUrl);
+    target.dataset.objectUrl=URL.createObjectURL(file);
+    target.src=target.dataset.objectUrl;
+    $('connection').textContent='Arquivo local: '+file.name;
+    return;
+  }
   const content=await file.text();let loaded=0;
   for(const line of content.split(/\r?\n/)){if(!line.trim())continue;
     try{let record;
