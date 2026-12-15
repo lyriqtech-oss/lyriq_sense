@@ -128,6 +128,15 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var savedSessions by mutableStateOf<List<String>>(emptyList())
     private var message by mutableStateOf("")
     private var pendingExport: String? = null
+    private val telemetryHandler = Handler(Looper.getMainLooper())
+    private val telemetryTick = object : Runnable {
+        override fun run() {
+            if (!mqtt.isRunning) return
+            mqtt.publishPayload(brokerTopic, "device", hardware.device())
+            mqtt.publishPayload(brokerTopic, "connectivity", hardware.connectivity())
+            telemetryHandler.postDelayed(this, 10_000)
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -405,6 +414,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                                 try {
                                                     mqtt.start(BrokerConfig(brokerHost, port, brokerTopic, brokerUser, brokerPassword))
                                                     registerStreamSensors()
+                                                    telemetryHandler.post(telemetryTick)
                                                 } catch (error: Exception) {
                                                     mqttStatus = error.localizedMessage ?: "Configuração inválida"
                                                 }
@@ -634,6 +644,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
 
     private fun stopStreaming() {
         manager.unregisterListener(streamListener)
+        telemetryHandler.removeCallbacks(telemetryTick)
         mqtt.stop()
     }
 
