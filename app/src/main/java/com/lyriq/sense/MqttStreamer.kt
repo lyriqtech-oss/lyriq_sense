@@ -6,10 +6,12 @@ import com.hivemq.client.mqtt.mqtt5.Mqtt5BlockingClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
+import android.util.Base64
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class BrokerConfig(
     val host: String,
@@ -23,6 +25,7 @@ data class BrokerConfig(
 class MqttStreamer(private val onStatus: (String) -> Unit) {
     private val queue = ArrayBlockingQueue<Pair<String, String>>(256)
     private val dropped = AtomicLong()
+    private val frameQueued = AtomicBoolean(false)
     @Volatile private var running = false
     @Volatile private var connected = false
     private var worker: Thread? = null
@@ -39,6 +42,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
         require(config.topic.isNotBlank() && !config.topic.contains('+') && !config.topic.contains('#')) { "Tópico inválido" }
         check(!running)
         queue.clear()
+        frameQueued.set(false)
         dropped.set(0)
         running = true
         deviceId = UUID.randomUUID().toString()
@@ -65,6 +69,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
                 onStatus("Conectado • MQTT TLS")
                 while (running) {
                     val next = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                    if (next.first.endsWith("/camera_frame")) frameQueued.set(false)
                     mqtt.publishWith()
                         .topic(next.first)
                         .qos(MqttQos.AT_LEAST_ONCE)
@@ -107,9 +112,22 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
         if (!queue.offer("${baseTopic.trimEnd('/')}/$kind" to envelope.toString())) dropped.incrementAndGet()
     }
 
+    fun publishFrame(baseTopic: String, jpeg: ByteArray, width: Int, height: Int) {
+        if (!running || !connected || jpeg.size > 48_000 || !frameQueued.compareAndSet(false, true)) return
+        val frame = JSONObject().put("schema", 1).put("device_id", deviceId)
+            .put("utc_ms", System.currentTimeMillis()).put("source", "camera_frame")
+            .put("width", width).put("height", height)
+            .put("jpeg_base64", Base64.encodeToString(jpeg, Base64.NO_WRAP)).toString()
+        if (!queue.offer("${baseTopic.trimEnd('/')}/camera_frame" to frame)) {
+            frameQueued.set(false)
+            dropped.incrementAndGet()
+        }
+    }
+
     fun stop() {
         running = false
         queue.clear()
+        frameQueued.set(false)
         worker?.interrupt()
         worker = null
         onStatus("Desconectado")
