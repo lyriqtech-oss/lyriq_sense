@@ -34,6 +34,18 @@ export SENSE_OUTPUT_DIR='./data'
 
 Ele assina `<tópico>/+` e cria arquivos JSONL diários por conexão, sob `SENSE_OUTPUT_DIR`. Configure usuários e ACLs distintos para publicação no Android e leitura no assinante; proteja as variáveis de ambiente e restrinja o acesso ao diretório. Para uso contínuo, execute o assinante via systemd ou outro supervisor. A instalação/configuração do broker e do assinante na sua VPS ainda depende do domínio e do acesso ao servidor.
 
+## Painel web de testes
+
+Na VPS, o arquivo `server/dashboard.py` assina os tópicos MQTT e serve `server/dashboard.html` por SSE. Configure as mesmas variáveis `SENSE_MQTT_HOST`, `SENSE_MQTT_PORT`, `SENSE_MQTT_USER`, `SENSE_MQTT_PASSWORD` e `SENSE_MQTT_TOPIC` do assinante acima, depois execute:
+
+```sh
+.venv/bin/python server/dashboard.py
+```
+
+Abra `http://127.0.0.1:8080` na própria VPS (ou por túnel SSH). O servidor escuta somente em loopback por padrão. Para acesso público, instale um proxy reverso com HTTPS e autenticação antes de alterar `SENSE_WEB_HOST`. Não exponha a porta 8080 diretamente na internet: posição e leituras podem revelar informações sensíveis. O painel mostra apenas mensagens recebidas; câmera e vídeo remotos ainda não têm stream, e o microfone mostra somente nível relativo.
+
+Veja [docs/STATUS.md](docs/STATUS.md) para a matriz de módulos implementados, parciais e pendentes.
+
 ## Compilar
 
 Abra o projeto no Android Studio com Android SDK 36 e JDK 17. Execute a configuração `app` no dispositivo. O Gradle Wrapper ainda não está incluído; use Gradle 8.13 do ambiente ou gere o wrapper com `gradle wrapper --gradle-version 8.13`.
