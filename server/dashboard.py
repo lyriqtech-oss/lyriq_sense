@@ -30,7 +30,7 @@ def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
     broker_status = "desconectado"
 
 def on_message(client, userdata, message):
-    if len(message.payload) > 65536:
+    if len(message.payload) > 70000:
         return
     try:
         data = json.loads(message.payload)
@@ -38,7 +38,7 @@ def on_message(client, userdata, message):
             return
         source = data.get("source")
         if source not in {"sensor", "gps", "gnss", "gnss_raw", "nmea", "camera",
-                          "camera_event", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "nfc"}:
+                          "camera_event", "camera_frame", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "nfc"}:
             return
         entry = {"topic": message.topic, "message": data}
         encoded = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
