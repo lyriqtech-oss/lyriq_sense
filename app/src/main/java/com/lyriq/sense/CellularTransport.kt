@@ -41,8 +41,11 @@ class CellularTransport(
             override fun onLost(network: Network) {
                 if (network != activeNetwork) return
                 activeNetwork = null
-                manager.bindProcessToNetwork(null)
                 onLost("Rede móvel perdida; MQTT interrompido")
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (network == activeNetwork && requested) onReady()
             }
 
             override fun onUnavailable() {
@@ -51,7 +54,7 @@ class CellularTransport(
         }
         callback = listener
         try {
-            manager.requestNetwork(request, listener, 15_000)
+            manager.requestNetwork(request, listener)
         } catch (error: Exception) {
             requested = false
             callback = null
