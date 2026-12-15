@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import android.util.Base64
 import java.util.UUID
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -26,6 +28,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
     private val queue = ArrayBlockingQueue<Pair<String, String>>(256)
     private val dropped = AtomicLong()
     private val frameQueued = AtomicBoolean(false)
+    private val mediaSending = AtomicBoolean(false)
     @Volatile private var running = false
     @Volatile private var connected = false
     private var worker: Thread? = null
@@ -78,6 +81,8 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
                             .qos(MqttQos.AT_LEAST_ONCE)
                             .payload(next.second.toByteArray(StandardCharsets.UTF_8))
                             .send()
+                        if (next.first.endsWith("/camera_media") &&
+                            next.second.contains("\"final\":true")) onStatus("Arquivo de câmera enviado")
                     }
                 } catch (_: InterruptedException) {
                     if (!running) break
@@ -133,6 +138,44 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
             frameQueued.set(false)
             dropped.incrementAndGet()
         }
+    }
+
+    /** Transfer the original JPEG or MP4 in bounded MQTT packets while the app is open. */
+    fun publishMedia(baseTopic: String, file: File, mime: String) {
+        if (!running || !connected || !mediaSending.compareAndSet(false, true)) return
+        val transferId = UUID.randomUUID().toString()
+        Thread {
+            try {
+                val size = file.length()
+                require(size in 1..100_000_000L && (mime == "image/jpeg" || mime == "video/mp4"))
+                val total = ((size + 23_999) / 24_000).toInt()
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(24_000)
+                    for (index in 0 until total) {
+                        if (!running || !connected) throw IllegalStateException("Conexão interrompida")
+                        val count = input.readNBytes(buffer, 0, buffer.size)
+                        if (count <= 0) throw IllegalStateException("Arquivo incompleto")
+                        digest.update(buffer, 0, count)
+                        val payload = JSONObject().put("schema", 1).put("source", "camera_media")
+                            .put("device_id", deviceId).put("utc_ms", System.currentTimeMillis())
+                            .put("transfer_id", transferId).put("file_name", file.name)
+                            .put("mime", mime).put("size_bytes", size).put("total", total)
+                            .put("index", index).put("final", index == total - 1)
+                            .put("chunk_base64", Base64.encodeToString(buffer, 0, count, Base64.NO_WRAP))
+                        if (index == total - 1) payload.put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                        while (running && connected && !queue.offer(
+                            "${baseTopic.trimEnd('/')}/camera_media" to payload.toString(), 500, TimeUnit.MILLISECONDS
+                        )) { /* Backpressure; never allocate the whole video. */ }
+                        if (!running || !connected) throw IllegalStateException("Conexão interrompida")
+                    }
+                }
+            } catch (error: Exception) {
+                if (running) onStatus("Falha no envio da mídia: ${error.localizedMessage}")
+            } finally {
+                mediaSending.set(false)
+            }
+        }.apply { name = "lyriq-media"; start() }
     }
 
     fun stop() {
