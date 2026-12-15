@@ -24,7 +24,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Sessões | Parcial | CSV privado do sensor selecionado e GPS, exportável por SAF. Faltam perfis, marcadores, mídia, recuperação, reprodução e ZIP multimodal. |
 | Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal, trajetória e sky plot GNSS; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
 | Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; não há reconexão persistente, buffer durável, vídeo/áudio bruto ou WebSocket/REST no app. |
-| Site de monitoramento | Parcial | Painel local com SSE mostrando mensagens MQTT recebidas. Sem hospedagem/configuração na VPS, autenticação própria, vídeo ou áudio remoto. |
+| Site de monitoramento | Parcial | HTML estático abre offline e importa CSV/JSONL local; SSE/MQTT é opcional. Sem vídeo/áudio remoto ao vivo. |
 | Automações e integração Lyriq | Pendente | Sem regras locais, Lyriq ID/Core/Agent Center, ROS ou demais integrações. |
 | Segurança e testes | Parcial | Permissões sob demanda para captura, armazenamento privado e TLS. Build debug em CI. Faltam testes instrumentados, política de privacidade, revisão de segurança e validação física. |
 
