@@ -9,7 +9,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
 | GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Faltam mapa offline e persistência de trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam campos completos, integridade e suporte verificado no S24 FE. |
-| Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Nenhum frame/foto/vídeo é enviado por MQTT. |
+| Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Prévia JPEG até 2 fps via MQTT quando câmera e transmissão estão ativas; foto original e MP4 ainda não são enviados. |
 | Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Faltam WAV/PCM exportável, FFT, espectrograma, gravação e sincronização. |
 | Ambiente | Parcial | SensorManager descobre sensores ambientais disponíveis. Faltam painéis derivados, pressão/altitude de referência e calibração. |
 | Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência e alertas. Diagnóstico periódico a cada 10 s quando MQTT está ativo. |
@@ -24,7 +24,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Sessões | Parcial | CSV privado do sensor selecionado e GPS, exportável por SAF. Faltam perfis, marcadores, mídia, recuperação, reprodução e ZIP multimodal. |
 | Gráficos/laboratório/calibração | Pendente | Painel web e app têm gráfico básico do primeiro canal, trajetória e sky plot GNSS; faltam instrumentos, gráficos científicos, 3D e centro de calibração. |
 | Live/MQTT | Parcial | MQTT 5 TLS QoS 1, JSON e assinante para JSONL; não há reconexão persistente, buffer durável, vídeo/áudio bruto ou WebSocket/REST no app. |
-| Site de monitoramento | Parcial | HTML estático abre offline e importa CSV/JSONL local; SSE/MQTT é opcional. Sem vídeo/áudio remoto ao vivo. |
+| Site de monitoramento | Parcial | HTML estático abre offline e importa CSV/JSONL local; SSE/MQTT é opcional. Prévia JPEG remota de baixa taxa; sem MP4 ou áudio remoto ao vivo. |
 | Automações e integração Lyriq | Pendente | Sem regras locais, Lyriq ID/Core/Agent Center, ROS ou demais integrações. |
 | Segurança e testes | Parcial | Permissões sob demanda para captura, armazenamento privado e TLS. Build debug em CI. Faltam testes instrumentados, política de privacidade, revisão de segurança e validação física. |
 
