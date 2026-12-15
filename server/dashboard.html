@@ -23,7 +23,7 @@ canvas{width:100%;height:150px;margin-top:14px;border-radius:8px;background:#101
 @media(max-width:570px){.grid,#sensorList{grid-template-columns:1fr}.card.wide{grid-column:span 1}h1{font-size:29px}}
 </style></head>
 <body><header><div class="brand"><span class="mark">∿</span> Lyriq Sense <span style="font-weight:400;color:#71717a">/ Live</span></div><div class="sub">Monitoramento remoto dos dados recebidos por MQTT</div></header>
-<main><div class="top"><div><h1>Diagnóstico ao vivo</h1><p>As medições aparecem somente quando o celular transmite dados reais.</p></div><div id="connection" class="pill">Conectando ao painel…</div></div>
+<main><div class="top"><div><h1>Diagnóstico de sensores</h1><p>Importe uma sessão local sem internet. MQTT é opcional.</p><label class="pill" style="display:inline-block;margin-top:16px;cursor:pointer">Abrir CSV ou JSONL <input id="localFile" type="file" accept=".csv,.jsonl" style="display:none"></label></div><div id="connection" class="pill">Modo offline • aguardando arquivo</div></div>
 <div class="grid">
 <section class="card"><div class="kicker">Dispositivo</div><div class="value" id="device">Aguardando dados</div><div class="meta" id="deviceMeta">Nenhuma telemetria recebida</div></section>
 <section class="card"><div class="kicker">GPS</div><div class="value" id="gps">Aguardando posição</div><div class="meta" id="gpsMeta">Localização precisa depende de permissão no Android.</div></section>
@@ -72,11 +72,12 @@ function drawSky(){const c=$('sky'),ctx=c.getContext('2d'),cx=c.width/2,cy=c.hei
     ctx.fillStyle=sat[5]===1?'#4ade80':'#a855f7';ctx.beginPath();
     ctx.arc(cx+Math.sin(az)*dist,cy-Math.cos(az)*dist,4,0,Math.PI*2);ctx.fill()}
 }
-const stream=new EventSource('/events');
-stream.onopen=()=>{$('connection').textContent='Painel conectado • aguardando MQTT'};
-stream.onerror=()=>{$('connection').textContent='Reconectando ao painel…'};
-stream.addEventListener('status',e=>{$('connection').textContent='Broker MQTT: '+JSON.parse(e.data)});
-stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
+const stream=location.protocol==='file:'?null:new EventSource('/events');
+if(stream) stream.onopen=()=>{$('connection').textContent='Painel conectado • aguardando MQTT'};
+if(stream) stream.onerror=()=>{$('connection').textContent='Reconectando ao painel…'};
+if(stream) stream.addEventListener('status',e=>{$('connection').textContent='Broker MQTT: '+JSON.parse(e.data)});
+if(stream) stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return} handleRecord(record)};
+function handleRecord(record){
   const m=record.message||{},v=m.values||[],d=m.data||{},source=m.source;
   stamp(source);
   if(source==='sensor'){sensors.set(m.name||'sensor',m);renderSensor();
@@ -91,7 +92,29 @@ stream.onmessage=e=>{let record;try{record=JSON.parse(e.data)}catch{return}
   if(source==='device'){$('device').textContent=[d.manufacturer,d.model].filter(Boolean).join(' ')||'Dispositivo';$('deviceMeta').textContent='Android API '+(d.android_api??'—');$('battery').textContent=(d.battery_percent??'—')+'%'}
   if(source==='nfc'){$('nfc').textContent='Tag detectada';$('nfcMeta').textContent=(d.technologies||[]).join(', ')||'Tecnologia não informada'}
 };
-setInterval(()=>{const now=Date.now();const stale=[...seen].filter(([,time])=>now-time>15000).map(([name])=>name);
+function csvFields(line){const result=[];let field='',quoted=false;
+  for(let i=0;i<line.length;i++){const c=line[i];
+    if(c==='"'&&quoted&&line[i+1]==='"'){field+='"';i++}
+    else if(c==='"')quoted=!quoted;
+    else if(c===','&&!quoted){result.push(field);field=''}
+    else field+=c
+  } result.push(field);return result}
+$('localFile').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const content=await file.text();let loaded=0;
+  for(const line of content.split(/\r?\n/)){if(!line.trim())continue;
+    try{let record;
+      if(file.name.toLowerCase().endsWith('.jsonl'))record=JSON.parse(line);
+      else{if(line.startsWith('utc_ms,'))continue;const fields=csvFields(line);if(fields.length<6)continue;
+        record={topic:'arquivo/local',message:{schema:1,utc_ms:Number(fields[0]),
+          elapsed_ns:Number(fields[1]),source:fields[2],name:fields[3],
+          values:fields[4].split(';').map(v=>v===''?null:Number(v)),accuracy:fields[5]}}}
+      handleRecord(record);loaded++
+    }catch{}
+  }
+  $('connection').textContent='Arquivo local: '+loaded+' amostras carregadas';
+});
+setInterval(()=>{if($('connection').textContent.startsWith('Arquivo local'))return;const now=Date.now();const stale=[...seen].filter(([,time])=>now-time>15000).map(([name])=>name);
   if(stale.length)$('connection').textContent='Dados inativos: '+stale.slice(0,4).join(', ');
 },3000);
 </script></body></html>
