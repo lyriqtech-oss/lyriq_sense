@@ -35,12 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.util.Locale
+import org.json.JSONObject
+import android.os.SystemClock
 
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
     private lateinit var locationManager: LocationManager
     private lateinit var sessions: SessionStore
     private lateinit var mqtt: MqttStreamer
+    private lateinit var hardware: HardwareModules
+    private var cameraInfo by mutableStateOf("Não consultado")
+    private var networkInfo by mutableStateOf("Não consultado")
+    private var deviceInfo by mutableStateOf("Não consultado")
+    private var audioInfo by mutableStateOf("Microfone desligado")
+    private var nfcInfo by mutableStateOf("Leitor NFC desligado")
     private var brokerHost by mutableStateOf("")
     private var brokerPort by mutableStateOf("8883")
     private var brokerTopic by mutableStateOf("lyriq/sense")
@@ -71,6 +79,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { startLocation() }
+    private val hardwarePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { updateHardware() }
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) audioInfo = hardware.startAudio() else audioInfo = "Microfone não autorizado" }
     private val exportLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -93,6 +107,19 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 if (status.usedInFix(index)) used++
             }
             satellites = "${status.satelliteCount} satélites visíveis • $used usados no fix"
+            if (mqtt.isRunning) {
+                for (index in 0 until status.satelliteCount) {
+                    mqtt.publish(brokerTopic, "gnss", "satellite", SystemClock.elapsedRealtimeNanos(),
+                        doubleArrayOf(
+                            status.getSvid(index).toDouble(),
+                            status.getConstellationType(index).toDouble(),
+                            status.getAzimuthDegrees(index).toDouble(),
+                            status.getElevationDegrees(index).toDouble(),
+                            status.getCn0DbHz(index).toDouble(),
+                            if (status.usedInFix(index)) 1.0 else 0.0
+                        ), "svid,constellation,azimuth_deg,elevation_deg,cn0_dbhz,used_in_fix")
+                }
+            }
         }
     }
 
@@ -102,6 +129,15 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
         mqtt = MqttStreamer { status -> runOnUiThread { mqttStatus = status } }
+        hardware = HardwareModules(this) { kind, data ->
+            mqtt.publishPayload(brokerTopic, kind, data)
+            runOnUiThread {
+                if (kind == "audio") audioInfo = "Nível RMS relativo: " +
+                    String.format(Locale.US, "%.3f", data.optDouble("rms_relative"))
+                if (kind == "nfc") nfcInfo = "Tag detectada: " + data.optString("tag_id_hex")
+            }
+        }
+        updateHardware()
         savedSessions = sessions.list()
         sensors = manager.getSensorList(Sensor.TYPE_ALL)
             .sortedWith(compareBy({ it.name }, { it.type }))
@@ -133,6 +169,36 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Manifest.permission.ACCESS_FINE_LOCATION,
                                         Manifest.permission.ACCESS_COARSE_LOCATION
                                     )) }) { Text("Autorizar localização") }
+                                }
+                            }
+                        }
+                        item {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Hardware e conectividade", style = MaterialTheme.typography.titleLarge)
+                                    Text("Câmeras: $cameraInfo")
+                                    Text("Rede e rádio: $networkInfo")
+                                    Text("Sistema: $deviceInfo")
+                                    Button(onClick = { hardwarePermissionLauncher.launch(arrayOf(
+                                        Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT
+                                    )) }) { Text("Autorizar e atualizar diagnóstico") }
+                                    Text(audioInfo)
+                                    Button(onClick = {
+                                        if (audioInfo.startsWith("Microfone ativo") || audioInfo.startsWith("Nível")) {
+                                            hardware.stopAudio()
+                                            audioInfo = "Microfone desligado"
+                                        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                            PackageManager.PERMISSION_GRANTED) audioInfo = hardware.startAudio()
+                                        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }) { Text("Iniciar/parar microfone") }
+                                    Text(nfcInfo)
+                                    Button(onClick = {
+                                        nfcInfo = if (nfcInfo.startsWith("Leitor NFC ativo") ||
+                                            nfcInfo.startsWith("Tag detectada")) {
+                                            hardware.stopNfc()
+                                            "Leitor NFC desligado"
+                                        } else hardware.startNfc()
+                                    }) { Text("Iniciar/parar leitura NFC") }
                                 }
                             }
                         }
@@ -232,6 +298,18 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         }
     }
 
+    private fun updateHardware() {
+        val camera = hardware.camera()
+        val connectivity = hardware.connectivity()
+        val device = hardware.device()
+        cameraInfo = camera.toString()
+        networkInfo = connectivity.toString()
+        deviceInfo = device.toString()
+        mqtt.publishPayload(brokerTopic, "camera", camera)
+        mqtt.publishPayload(brokerTopic, "connectivity", connectivity)
+        mqtt.publishPayload(brokerTopic, "device", device)
+    }
+
     private fun format(value: Double) = String.format(Locale.US, "%.4f", value)
 
     private fun select(sensor: Sensor) {
@@ -299,6 +377,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     override fun onStop() {
         manager.unregisterListener(this)
         stopStreaming()
+        hardware.stop()
+        audioInfo = "Microfone desligado"
+        nfcInfo = "Leitor NFC desligado"
         locationManager.removeUpdates(this)
         locationManager.unregisterGnssStatusCallback(gnssCallback)
         sessions.stop()
