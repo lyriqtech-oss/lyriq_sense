@@ -15,7 +15,6 @@ import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
@@ -141,15 +140,6 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                             peak = maxOf(peak, kotlin.math.abs(value))
                         }
                         val rms = sqrt(energy / count) / 32768.0
-                        val pcm = ByteArray(count * 2)
-                        for (i in 0 until count) {
-                            pcm[i * 2] = (samples[i].toInt() and 0xff).toByte()
-                            pcm[i * 2 + 1] = ((samples[i].toInt() ushr 8) and 0xff).toByte()
-                        }
-                        emit("audio_pcm", JSONObject().put("encoding", "pcm_s16le")
-                            .put("channels", 1).put("sample_rate_hz", sampleRate)
-                            .put("elapsed_ns", SystemClock.elapsedRealtimeNanos())
-                            .put("base64", Base64.encodeToString(pcm, Base64.NO_WRAP)))
                         emit("audio", JSONObject().put("rms_relative", rms)
                             .put("peak_relative", peak / 32768.0)
                             .put("sample_rate_hz", sampleRate)
