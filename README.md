@@ -13,6 +13,12 @@ Aplicativo Android nativo para descoberta e monitoramento de sensores acessívei
 
 A leitura ocorre com a tela ativa. Ao sair do aplicativo, a gravação é finalizada. A transmissão remota ocorre somente depois de tocar em Conectar e transmitir; não há coleta em segundo plano. Sensores de disparo único são identificados, mas ainda não são lidos nesta etapa. O CSV contém timestamps UTC e monotônico; sua correlação de precisão ainda não foi validada. O usuário controla a permissão de localização.
 
+## Funcionamento offline
+
+O app inicia sem login, servidor ou internet. SensorManager, GPS/GNSS, câmera, microfone, NFC, sessões CSV e exportações funcionam localmente, conforme as permissões e o hardware disponíveis. A transmissão MQTT fica desligada até você tocar em **Conectar e transmitir**.
+
+O painel `server/dashboard.html` pode ser aberto diretamente no navegador, como arquivo local, sem instalar ou iniciar o servidor. Use **Abrir CSV ou JSONL** para visualizar sessões exportadas do app ou arquivos recebidos anteriormente. O navegador lê o arquivo escolhido apenas na própria máquina. Sem conexão com o telefone, não existe prévia remota ao vivo; os dados mostrados são os dados reais do arquivo.
+
 ## MQTT para VPS
 
 Na tela **Transmissão MQTT**, informe o domínio do broker, porta TLS (padrão 8883), tópico base e credenciais. Toque em **Conectar e transmitir**. O app publica todos os sensores contínuos e de alteração disponíveis em `<tópico>/sensor` e posições GPS autorizadas em `<tópico>/gps`; os tópicos adicionais incluem `gnss`, `gnss_raw`, `nmea`, `audio`, `nfc`, `camera`, `camera_event`, `connectivity` e `device`, em JSON UTF-8. Mensagens de sensor/GPS/GNSS incluem `schema`, `device_id`, `utc_ms`, `elapsed_ns`, `source`, `name`, `values` e `accuracy`. Mensagens dos outros módulos usam o objeto `data`. Fotos não são enviadas; apenas um evento com nome e tamanho do arquivo. O microfone publica RMS e pico relativos, sem áudio bruto. O status de Wi-Fi não envia SSID e a leitura NFC não envia o identificador da tag. Valores não disponíveis no GPS aparecem como `null`. QoS 1 pode produzir duplicatas; use `device_id` e timestamps para deduplicar no servidor.
@@ -36,7 +42,7 @@ Ele assina `<tópico>/+` e cria arquivos JSONL diários por conexão, sob `SENSE
 
 ## Painel web de testes
 
-Na VPS, o arquivo `server/dashboard.py` assina os tópicos MQTT e serve `server/dashboard.html` por SSE. Configure as mesmas variáveis `SENSE_MQTT_HOST`, `SENSE_MQTT_PORT`, `SENSE_MQTT_USER`, `SENSE_MQTT_PASSWORD` e `SENSE_MQTT_TOPIC` do assinante acima, depois execute:
+Para monitoramento remoto opcional, na VPS o arquivo `server/dashboard.py` assina os tópicos MQTT e serve `server/dashboard.html` por SSE. Configure as mesmas variáveis `SENSE_MQTT_HOST`, `SENSE_MQTT_PORT`, `SENSE_MQTT_USER`, `SENSE_MQTT_PASSWORD` e `SENSE_MQTT_TOPIC` do assinante acima, depois execute:
 
 ```sh
 .venv/bin/python server/dashboard.py
