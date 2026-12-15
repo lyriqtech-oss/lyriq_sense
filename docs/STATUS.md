@@ -7,10 +7,10 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Descoberta SensorManager | Parcial | Lista dinâmica, sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz, gráfico do primeiro canal e unidades conhecidas. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
 | Movimento e orientação | Parcial | Valores brutos, roll/pitch aproximados pelo acelerômetro e yaw/pitch/roll de rotation vector quando disponível. Faltam fusão própria, filtros, referência e coordenadas. |
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
-| GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Faltam mapa offline e persistência de trajetos. |
+| GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Trajeto recente persiste em CSV privado; falta mapa offline e gestão de múltiplos trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam campos completos, integridade e suporte verificado no S24 FE. |
 | Câmera | Parcial | Descoberta/metadados Camera2, prévia, foto JPEG, vídeo MP4 sem áudio com limites, alternância de câmera e exportação da última captura. Faltam RAW, controles manuais e análise de frames. Prévia JPEG até 2 fps via MQTT quando câmera e transmissão estão ativas; foto original e MP4 ainda não são enviados. |
-| Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Faltam WAV/PCM exportável, FFT, espectrograma, gravação e sincronização. |
+| Microfone | Parcial | Captura opt-in de áudio PCM em memória para RMS e pico relativos; MQTT só envia métricas. Há gravação local opcional de 10 s WAV e exportação; faltam FFT, espectrograma e sincronização. |
 | Ambiente | Parcial | SensorManager descobre sensores ambientais disponíveis. Faltam painéis derivados, pressão/altitude de referência e calibração. |
 | Bateria | Parcial | Capacidade e corrente via BatteryManager no diagnóstico. Faltam temperatura, histórico, potência e alertas. Diagnóstico periódico a cada 10 s quando MQTT está ativo. |
 | Wi-Fi | Parcial | Estado e dados da conexão autorizada (RSSI, frequência, link speed). Busca solicitada pelo usuário com contagem e RSSI agregados. Faltam canal, latência, detalhes locais das redes e histórico. SSID não é enviado ao MQTT. |
