@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import android.util.Base64
+import android.content.Context
 import java.util.UUID
 import java.io.File
 import java.security.MessageDigest
@@ -23,8 +24,10 @@ data class BrokerConfig(
     val password: String
 )
 
-/** Volatile live stream; disconnected samples are dropped, never silently cached. */
-class MqttStreamer(private val onStatus: (String) -> Unit) {
+/** Live stream with a bounded private telemetry backlog for interrupted connections. */
+class MqttStreamer(context: Context, private val onStatus: (String) -> Unit) {
+    private val spool = TelemetrySpool(context.applicationContext)
+    @Volatile private var destination = ""
     private val queue = ArrayBlockingQueue<Pair<String, String>>(256)
     private val dropped = AtomicLong()
     private val frameQueued = AtomicBoolean(false)
@@ -38,12 +41,14 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
 
     val isRunning: Boolean get() = running
     val droppedCount: Long get() = dropped.get()
+    val pendingCount: Int get() = try { spool.count(destination) } catch (_: Exception) { 0 }
 
     fun start(config: BrokerConfig) {
         require(config.host.isNotBlank() && !config.host.contains("://")) { "Informe apenas o domínio ou IP do broker" }
         require(config.port in 1..65535) { "Porta inválida" }
         require(config.topic.isNotBlank() && !config.topic.contains('+') && !config.topic.contains('#')) { "Tópico inválido" }
         check(!running)
+        destination = "${config.host.trim()}:${config.port}/${config.topic.trimEnd('/')}"
         queue.clear()
         frameQueued.set(false)
         dropped.set(0)
@@ -73,8 +78,12 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
                     connected = true
                     retryMs = 1000L
                     onStatus("Conectado • MQTT TLS")
+                    var inFlight: Pair<String, String>? = null
+                    try {
                     while (running) {
-                        val next = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                        val next = queue.poll(100, TimeUnit.MILLISECONDS)
+                        if (next != null) {
+                        inFlight = next
                         if (next.first.endsWith("/camera_frame")) frameQueued.set(false)
                         mqtt.publishWith()
                             .topic(next.first)
@@ -83,6 +92,18 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
                             .send()
                         if (next.first.endsWith("/camera_media") &&
                             next.second.contains("\"final\":true")) onStatus("Arquivo de câmera enviado")
+                        inFlight = null
+                        }
+                        val saved = spool.peek(destination)
+                        if (saved != null) {
+                            mqtt.publishWith().topic(saved.second)
+                                .qos(MqttQos.AT_LEAST_ONCE)
+                                .payload(saved.third.toByteArray(StandardCharsets.UTF_8)).send()
+                            spool.remove(saved.first)
+                        }
+                    }
+                    } finally {
+                        inFlight?.let { savePending(it) }
                     }
                 } catch (_: InterruptedException) {
                     if (!running) break
@@ -90,7 +111,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
                     if (running) onStatus("MQTT desconectado; tentando novamente: ${error.localizedMessage ?: error.javaClass.simpleName}")
                 } finally {
                     connected = false
-                    queue.clear()
+                    drainPending()
                     frameQueued.set(false)
                     try { client?.disconnect() } catch (_: Exception) {}
                     client = null
@@ -105,7 +126,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
     }
 
     fun publish(baseTopic: String, kind: String, name: String, elapsedNs: Long, values: DoubleArray, accuracy: String) {
-        if (!running || !connected) return
+        if (!running) return
         val json = JSONObject()
             .put("schema", 1)
             .put("device_id", deviceId)
@@ -117,15 +138,30 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
             .put("accuracy", accuracy)
             .toString()
         val topic = "${baseTopic.trimEnd('/')}/$kind"
-        if (!queue.offer(topic to json)) dropped.incrementAndGet()
+        offerTelemetry(topic to json)
     }
 
     fun publishPayload(baseTopic: String, kind: String, payload: JSONObject) {
-        if (!running || !connected) return
+        if (!running) return
         val envelope = JSONObject().put("schema", 1).put("device_id", deviceId)
             .put("utc_ms", System.currentTimeMillis()).put("source", kind)
             .put("data", payload)
-        if (!queue.offer("${baseTopic.trimEnd('/')}/$kind" to envelope.toString())) dropped.incrementAndGet()
+        offerTelemetry("${baseTopic.trimEnd('/')}/$kind" to envelope.toString())
+    }
+
+    private fun offerTelemetry(item: Pair<String, String>) {
+        if (!connected || !queue.offer(item)) savePending(item)
+    }
+
+    private fun savePending(item: Pair<String, String>) {
+        if (item.first.endsWith("/camera_frame") || item.first.endsWith("/camera_media")) return
+        try {
+            if (!spool.enqueue(destination, item.first, item.second)) dropped.incrementAndGet()
+        } catch (_: Exception) { dropped.incrementAndGet() }
+    }
+
+    private fun drainPending() {
+        while (true) savePending(queue.poll() ?: break)
     }
 
     fun publishFrame(baseTopic: String, jpeg: ByteArray, width: Int, height: Int) {
@@ -180,7 +216,7 @@ class MqttStreamer(private val onStatus: (String) -> Unit) {
 
     fun stop() {
         running = false
-        queue.clear()
+        drainPending()
         frameQueued.set(false)
         worker?.interrupt()
         worker = null
