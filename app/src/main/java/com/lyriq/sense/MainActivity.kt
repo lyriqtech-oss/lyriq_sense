@@ -61,6 +61,12 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.height
 
@@ -74,6 +80,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var pendingBroker: BrokerConfig? = null
     private lateinit var hardware: HardwareModules
     private var cameraController: LifecycleCameraController? = null
+    private val cameraAnalyzerExecutor = Executors.newSingleThreadExecutor()
+    private var lastFrameAt = 0L
     private var cameraPreview by mutableStateOf(false)
     private var recording: Recording? = null
     private var videoStatus by mutableStateOf("Vídeo desligado")
@@ -425,7 +433,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 AndroidView(
                                     factory = { context ->
                                         val controller = LifecycleCameraController(context)
-                                        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+                                        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE or CameraController.IMAGE_ANALYSIS)
+                                        controller.setImageAnalysisOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                                        controller.setImageAnalysisAnalyzer(cameraAnalyzerExecutor) { frame -> publishPreviewFrame(frame) }
                                         cameraController = controller
                                         PreviewView(context).apply {
                                             this.controller = controller
@@ -553,6 +563,38 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                     }
                 }
             }
+        }
+    }
+
+    private fun publishPreviewFrame(frame: ImageProxy) {
+        try {
+            val now = SystemClock.elapsedRealtime()
+            if (!mqtt.isRunning || now - lastFrameAt < 500L) return
+            lastFrameAt = now
+            val plane = frame.planes[0]
+            val width = frame.width
+            val height = frame.height
+            if (width <= 0 || height <= 0 || width.toLong() * height > 12_000_000L) return
+            val bytes = ByteArray(width * height * 4)
+            val buffer = plane.buffer
+            for (row in 0 until height) {
+                buffer.position(row * plane.rowStride)
+                buffer.get(bytes, row * width * 4, width * 4)
+            }
+            val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            full.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+            val targetWidth = 320
+            val targetHeight = (height * targetWidth / width).coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(full, targetWidth, targetHeight, true)
+            val output = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 45, output)
+            mqtt.publishFrame(brokerTopic, output.toByteArray(), targetWidth, targetHeight)
+            if (scaled !== full) scaled.recycle()
+            full.recycle()
+        } catch (_: Exception) {
+            // A frame may be dropped while the camera changes or closes.
+        } finally {
+            frame.close()
         }
     }
 
