@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var photoStatus by mutableStateOf("")
     private var lastPhoto: File? = null
     private var lastVideo: File? = null
+    private var lastAudio: File? = null
     private var cameraInfo by mutableStateOf("Não consultado")
     private var networkInfo by mutableStateOf("Não consultado")
     private var scanInfo by mutableStateOf("Nenhuma busca ativa")
@@ -185,6 +186,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) audioInfo = hardware.startAudio() else audioInfo = "Microfone não autorizado" }
+    private val audioExport = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/wav")
+    ) { uri -> if (uri != null) lastAudio?.let { file ->
+        try {
+            contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+            audioInfo = "Áudio WAV exportado"
+        } catch (error: Exception) { audioInfo = "Falha na exportação: ${error.localizedMessage}" }
+    } }
     private val photoExport = registerForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg")
     ) { uri -> if (uri != null) lastPhoto?.let { file ->
@@ -329,8 +338,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 }
             })
         hardware = HardwareModules(this) { kind, data ->
-            mqtt.publishPayload(brokerTopic, kind, data)
+            if (kind != "audio_file") mqtt.publishPayload(brokerTopic, kind, data)
             runOnUiThread {
+                if (kind == "audio_file") {
+                    lastAudio = File(File(filesDir, "audio"), data.optString("file_name"))
+                    audioInfo = "WAV salvo no celular: ${lastAudio?.name}"
+                }
                 if (kind == "audio") audioInfo = "Nível RMS relativo: " +
                     String.format(Locale.US, "%.3f", data.optDouble("rms_relative"))
                 if (kind == "nfc") nfcInfo = "Tag detectada • tecnologias: " + data.optInt("technology_count")
@@ -426,6 +439,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                             PackageManager.PERMISSION_GRANTED) audioInfo = hardware.startAudio()
                                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }) { Text("Iniciar/parar microfone") }
+                                    Button(onClick = { audioInfo = hardware.startWavCapture() }) { Text("Gravar 10 s WAV local") }
+                                    if (lastAudio != null) Button(onClick = { audioExport.launch(lastAudio!!.name) }) {
+                                        Text("Exportar áudio WAV")
+                                    }
                                     Text(nfcInfo)
                                     Button(onClick = {
                                         nfcInfo = if (nfcInfo.startsWith("Leitor NFC ativo") ||
