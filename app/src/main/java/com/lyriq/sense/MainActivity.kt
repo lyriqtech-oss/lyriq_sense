@@ -138,7 +138,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager = getSystemService(SENSOR_SERVICE) as SensorManager
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
-        mqtt = MqttStreamer { status -> runOnUiThread { mqttStatus = status } }
+        mqtt = MqttStreamer { status -> runOnUiThread {
+            mqttStatus = status
+            if (status.startsWith("Conectado")) updateHardware()
+        } }
         hardware = HardwareModules(this) { kind, data ->
             mqtt.publishPayload(brokerTopic, kind, data)
             runOnUiThread {
