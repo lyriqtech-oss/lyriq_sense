@@ -104,7 +104,7 @@ $('localFile').addEventListener('change',async e=>{
   const content=await file.text();let loaded=0;
   for(const line of content.split(/\r?\n/)){if(!line.trim())continue;
     try{let record;
-      if(file.name.toLowerCase().endsWith('.jsonl'))record=JSON.parse(line);
+      if(file.name.toLowerCase().endsWith('.jsonl')){record=JSON.parse(line);if(!record.message&&record.source)record={topic:record.topic||'arquivo/local',message:record}}
       else{if(line.startsWith('utc_ms,'))continue;const fields=csvFields(line);if(fields.length<6)continue;
         record={topic:'arquivo/local',message:{schema:1,utc_ms:Number(fields[0]),
           elapsed_ns:Number(fields[1]),source:fields[2],name:fields[3],
