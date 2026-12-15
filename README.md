@@ -15,7 +15,7 @@ A leitura ocorre com a tela ativa. Ao sair do aplicativo, a gravação é finali
 
 ## Funcionamento offline
 
-O app inicia sem login, servidor ou internet. SensorManager, GPS/GNSS, câmera, microfone, NFC, sessões CSV e exportações funcionam localmente, conforme as permissões e o hardware disponíveis. A transmissão MQTT fica desligada até você tocar em **Transmitir só por 4G/5G**. O app solicita uma rede celular e vincula os sockets do processo a ela enquanto transmite; se a rede móvel cair, o MQTT para sem usar Wi-Fi como substituto. Isso usa a franquia de dados móveis.
+O app inicia sem login, servidor ou internet. SensorManager, GPS/GNSS, câmera, microfone, NFC, sessões CSV e exportações funcionam localmente, conforme as permissões e o hardware disponíveis. A transmissão MQTT fica desligada até você tocar em **Transmitir só por 4G/5G**. O app solicita uma rede celular, verifica se o tipo de dados é LTE (4G) ou NR (5G) com a permissão de telefone e vincula os sockets do processo a ela enquanto transmite. Se o tipo mudar para 2G/3G ou a rede móvel cair, o MQTT para sem usar Wi-Fi como substituto. Isso usa a franquia de dados móveis.
 
 O painel `server/dashboard.html` pode ser aberto diretamente no navegador, como arquivo local, sem instalar ou iniciar o servidor. Use **Abrir CSV ou JSONL** para visualizar sessões exportadas do app ou arquivos recebidos anteriormente. O navegador lê o arquivo escolhido apenas na própria máquina. Sem conexão com o telefone, não existe prévia remota ao vivo; os dados mostrados são os dados reais do arquivo.
 
