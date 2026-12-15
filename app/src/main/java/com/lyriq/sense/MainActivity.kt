@@ -37,6 +37,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.util.Locale
 import org.json.JSONObject
 import android.os.SystemClock
+import java.io.File
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.height
 
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
@@ -44,6 +51,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private lateinit var sessions: SessionStore
     private lateinit var mqtt: MqttStreamer
     private lateinit var hardware: HardwareModules
+    private var cameraController: LifecycleCameraController? = null
+    private var cameraPreview by mutableStateOf(false)
+    private var photoStatus by mutableStateOf("")
     private var cameraInfo by mutableStateOf("Não consultado")
     private var networkInfo by mutableStateOf("Não consultado")
     private var deviceInfo by mutableStateOf("Não consultado")
@@ -177,6 +187,15 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Hardware e conectividade", style = MaterialTheme.typography.titleLarge)
                                     Text("Câmeras: $cameraInfo")
+                                    Button(onClick = {
+                                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                            hardwarePermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                                        } else {
+                                            cameraPreview = !cameraPreview
+                                            if (!cameraPreview) cameraController?.unbind()
+                                        }
+                                    }) { Text(if (cameraPreview) "Fechar câmera" else "Abrir câmera") }
+                                    if (photoStatus.isNotEmpty()) Text(photoStatus)
                                     Text("Rede e rádio: $networkInfo")
                                     Text("Sistema: $deviceInfo")
                                     Button(onClick = { hardwarePermissionLauncher.launch(arrayOf(
@@ -200,6 +219,22 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         } else hardware.startNfc()
                                     }) { Text("Iniciar/parar leitura NFC") }
                                 }
+                            }
+                        }
+                        if (cameraPreview) {
+                            item {
+                                AndroidView(
+                                    factory = { context ->
+                                        val controller = LifecycleCameraController(context)
+                                        cameraController = controller
+                                        PreviewView(context).apply {
+                                            this.controller = controller
+                                            controller.bindToLifecycle(this@MainActivity)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(300.dp)
+                                )
+                                Button(onClick = { capturePhoto() }) { Text("Capturar foto JPEG") }
                             }
                         }
                         item {
@@ -298,6 +333,24 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         }
     }
 
+    private fun capturePhoto() {
+        val controller = cameraController ?: return
+        val directory = File(filesDir, "photos").apply { mkdirs() }
+        val file = File(directory, "sense-${System.currentTimeMillis()}.jpg")
+        val options = ImageCapture.OutputFileOptions.Builder(file).build()
+        controller.takePicture(options, mainExecutor, object : ImageCapture.OnImageSavedCallback {
+            override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                photoStatus = "Foto salva no armazenamento privado: ${file.name}"
+                mqtt.publishPayload(brokerTopic, "camera_event",
+                    JSONObject().put("file_name", file.name).put("size_bytes", file.length())
+                        .put("elapsed_ns", SystemClock.elapsedRealtimeNanos()))
+            }
+            override fun onError(exception: ImageCaptureException) {
+                photoStatus = "Falha na captura: ${exception.localizedMessage}"
+            }
+        })
+    }
+
     private fun updateHardware() {
         val camera = hardware.camera()
         val connectivity = hardware.connectivity()
@@ -378,6 +431,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager.unregisterListener(this)
         stopStreaming()
         hardware.stop()
+        cameraController?.unbind()
+        cameraPreview = false
         audioInfo = "Microfone desligado"
         nfcInfo = "Leitor NFC desligado"
         locationManager.removeUpdates(this)
