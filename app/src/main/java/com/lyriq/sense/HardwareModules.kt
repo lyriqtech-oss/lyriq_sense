@@ -3,6 +3,8 @@ package com.lyriq.sense
 import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
@@ -15,6 +17,9 @@ import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
+import android.telephony.TelephonyManager
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
@@ -29,6 +34,22 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
     private var audioThread: Thread? = null
     @Volatile private var audioRunning = false
     private var nfcReading = false
+    private var bleScanning = false
+    private var bleCount = 0
+    private var bleStrongest = -127
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val bleCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            bleCount++
+            bleStrongest = maxOf(bleStrongest, result.rssi)
+            emit("ble_scan", JSONObject().put("results", bleCount)
+                .put("strongest_rssi_dbm", bleStrongest))
+        }
+        override fun onScanFailed(errorCode: Int) {
+            emit("ble_scan", JSONObject().put("error_code", errorCode))
+            bleScanning = false
+        }
+    }
 
     fun camera(): JSONObject {
         val cameras = JSONArray()
@@ -74,6 +95,11 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         } else {
             result.put("bluetooth_status", "permissão Bluetooth necessária")
         }
+        val cellular = activity.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        if (activity.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
+            try { result.put("mobile_data_network_type", cellular.dataNetworkType) }
+            catch (_: SecurityException) { result.put("mobile_status", "permissão insuficiente") }
+        } else result.put("mobile_status", "permissão de telefone necessária")
         result.put("nfc_supported", nfc != null)
         result.put("nfc_enabled", nfc?.isEnabled ?: false)
         return result
@@ -102,6 +128,51 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
         nfcReading = true
         return "Leitor NFC ativo: aproxime uma tag"
+    }
+
+    @Suppress("MissingPermission")
+    fun startBleScan(): String {
+        if (activity.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
+            activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return "Autorize Bluetooth Scan e localização precisa"
+        }
+        if (bleScanning) return "Busca BLE em andamento"
+        val scanner = bluetooth.adapter?.bluetoothLeScanner ?: return "Scanner BLE indisponível"
+        return try {
+            bleCount = 0
+            bleStrongest = -127
+            scanner.startScan(bleCallback)
+            bleScanning = true
+            mainHandler.postDelayed({ stopBleScan() }, 10_000)
+            "Busca BLE iniciada por 10 segundos"
+        } catch (_: SecurityException) { "Busca BLE não autorizada" }
+    }
+
+    @Suppress("MissingPermission")
+    fun stopBleScan() {
+        if (bleScanning) {
+            try { bluetooth.adapter?.bluetoothLeScanner?.stopScan(bleCallback) }
+            catch (_: Exception) {}
+        }
+        bleScanning = false
+    }
+
+    @Suppress("MissingPermission")
+    fun scanWifi(): String {
+        if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return "Autorize localização precisa para buscar Wi-Fi"
+        }
+        return try {
+            val started = wifi.startScan()
+            mainHandler.postDelayed({
+                try {
+                    val results = wifi.scanResults
+                    emit("wifi_scan", JSONObject().put("results", results.size)
+                        .put("strongest_rssi_dbm", results.maxOfOrNull { it.level } ?: JSONObject.NULL))
+                } catch (_: SecurityException) {}
+            }, 3000)
+            if (started) "Busca Wi-Fi iniciada" else "Busca limitada pelo Android; exibindo cache"
+        } catch (_: SecurityException) { "Busca Wi-Fi não autorizada" }
     }
 
     fun stopNfc() {
@@ -164,6 +235,7 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
 
     fun stop() {
         stopAudio()
+        stopBleScan()
         stopNfc()
     }
 }
