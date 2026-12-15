@@ -603,7 +603,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private fun publishPreviewFrame(frame: ImageProxy) {
         try {
             val now = SystemClock.elapsedRealtime()
-            if (!mqtt.isRunning || now - lastFrameAt < 500L) return
+            if (!mqtt.isRunning || now - lastFrameAt < 100L) return
             lastFrameAt = now
             val plane = frame.planes[0]
             val width = frame.width
@@ -617,7 +617,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             }
             val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             full.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
-            val targetWidth = 320
+            val targetWidth = 480
             val targetHeight = (height * targetWidth / width).coerceAtLeast(1)
             val scaled = Bitmap.createScaledBitmap(full, targetWidth, targetHeight, true)
             val angle = frame.imageInfo.rotationDegrees
@@ -626,7 +626,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 Matrix().apply { postRotate(angle.toFloat()) }, true
             )
             val output = ByteArrayOutputStream()
-            upright.compress(Bitmap.CompressFormat.JPEG, 45, output)
+            upright.compress(Bitmap.CompressFormat.JPEG, 40, output)
             mqtt.publishFrame(brokerTopic, output.toByteArray(), upright.width, upright.height)
             if (upright !== scaled) upright.recycle()
             if (scaled !== full) scaled.recycle()
