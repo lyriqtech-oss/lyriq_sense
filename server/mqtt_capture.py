@@ -24,7 +24,7 @@ def on_message(client, userdata, message):
         return
     try:
         data = json.loads(message.payload)
-        if data.get("schema") != 1 or data.get("source") not in ("sensor", "gps", "gnss", "gnss_raw", "nmea", "camera", "camera_event", "connectivity", "device", "audio", "audio_error", "nfc"):
+        if data.get("schema") != 1 or data.get("source") not in ("sensor", "gps", "gnss", "gnss_raw", "nmea", "camera", "camera_event", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "audio_error", "nfc"):
             return
         device_id = data.get("device_id", "")
         if not isinstance(device_id, str) or not all(c.isalnum() or c == "-" for c in device_id):
