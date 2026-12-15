@@ -2,6 +2,7 @@ package com.lyriq.sense
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
@@ -17,6 +18,8 @@ import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.StatFs
+import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import android.telephony.TelephonyManager
@@ -131,7 +134,17 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
         return result
     }
 
-    fun device(): JSONObject = JSONObject()
+    fun device(): JSONObject {
+        val memory = ActivityManager.MemoryInfo()
+        (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        val storage = StatFs(activity.filesDir.path)
+        val thermal = (activity.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+        return JSONObject()
+        .put("memory_total_bytes", memory.totalMem)
+        .put("memory_available_bytes", memory.availMem)
+        .put("storage_available_bytes", storage.availableBytes)
+        .put("thermal_status", thermal)
+        .put("display_refresh_hz", activity.display?.refreshRate ?: JSONObject.NULL)
         .put("manufacturer", Build.MANUFACTURER)
         .put("model", Build.MODEL)
         .put("android_api", Build.VERSION.SDK_INT)
@@ -140,6 +153,7 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             .takeIf { it >= 0 } ?: JSONObject.NULL)
         .put("battery_current_ua", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
             .takeIf { it != Int.MIN_VALUE } ?: JSONObject.NULL)
+    }
 
     fun startNfc(): String {
         val adapter = nfc ?: return "NFC indisponível"
