@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val hardwarePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { updateHardware() }
+    private val activityPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) selected?.let(::registerSensor) else message = "Atividade não autorizada" }
     private val scanPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -529,12 +532,21 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     }
 
     private fun registerSensor(sensor: Sensor) {
+        if (sensor.type in listOf(Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR,
+                Sensor.TYPE_SIGNIFICANT_MOTION) &&
+            checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            return
+        }
+        try {
         if (sensor.reportingMode == Sensor.REPORTING_MODE_ONE_SHOT) {
             message = if (manager.requestTriggerSensor(triggerListener, sensor))
                 "Sensor armado: aguardando disparo" else "Sensor de disparo indisponível"
         } else {
-            manager.registerListener(this, sensor, 1_000_000 / requestedHz)
+            if (!manager.registerListener(this, sensor, 1_000_000 / requestedHz))
+                message = "Não foi possível iniciar este sensor"
         }
+        } catch (_: SecurityException) { message = "Permissão necessária para este sensor" }
     }
 
     override fun onStart() {
@@ -546,7 +558,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private fun registerStreamSensors() {
         sensors.filter { it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
             it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE }.forEach {
-            manager.registerListener(streamListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+            try {
+                if (it.type !in listOf(Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR,
+                        Sensor.TYPE_SIGNIFICANT_MOTION) ||
+                    checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED)
+                    manager.registerListener(streamListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+            } catch (_: SecurityException) { /* unavailable without permission */ }
         }
     }
 
