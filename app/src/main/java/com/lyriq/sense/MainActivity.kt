@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var photoStatus by mutableStateOf("")
     private var cameraInfo by mutableStateOf("Não consultado")
     private var networkInfo by mutableStateOf("Não consultado")
+    private var scanInfo by mutableStateOf("Nenhuma busca ativa")
     private var deviceInfo by mutableStateOf("Não consultado")
     private var audioInfo by mutableStateOf("Microfone desligado")
     private var nfcInfo by mutableStateOf("Leitor NFC desligado")
@@ -117,6 +118,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private val hardwarePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { updateHardware() }
+    private val scanPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        scanInfo = hardware.startBleScan()
+        updateHardware()
+    }
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) audioInfo = hardware.startAudio() else audioInfo = "Microfone não autorizado" }
@@ -214,6 +221,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 if (kind == "audio") audioInfo = "Nível RMS relativo: " +
                     String.format(Locale.US, "%.3f", data.optDouble("rms_relative"))
                 if (kind == "nfc") nfcInfo = "Tag detectada • tecnologias: " + data.optInt("technology_count")
+                if (kind == "ble_scan" || kind == "wifi_scan")
+                    scanInfo = "$kind: ${data.optInt("results")} resultados; melhor sinal ${data.optInt("strongest_rssi_dbm")} dBm"
             }
         }
         updateHardware()
@@ -270,6 +279,24 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     }) { Text(if (cameraPreview) "Fechar câmera" else "Abrir câmera") }
                                     if (photoStatus.isNotEmpty()) Text(photoStatus)
                                     Text("Rede e rádio: $networkInfo")
+                                    Text(scanInfo)
+                                    Button(onClick = {
+                                        if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
+                                            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                            scanPermissionLauncher.launch(arrayOf(
+                                                Manifest.permission.BLUETOOTH_SCAN,
+                                                Manifest.permission.ACCESS_FINE_LOCATION
+                                            ))
+                                        } else scanInfo = hardware.startBleScan()
+                                    }) { Text("Testar busca BLE (10 s)") }
+                                    Button(onClick = { scanInfo = hardware.scanWifi() }) { Text("Testar busca Wi-Fi") }
+                                    Button(onClick = {
+                                        hardwarePermissionLauncher.launch(arrayOf(
+                                            Manifest.permission.CAMERA,
+                                            Manifest.permission.BLUETOOTH_CONNECT,
+                                            Manifest.permission.READ_PHONE_STATE
+                                        ))
+                                    }) { Text("Atualizar rede móvel e permissões") }
                                     Text("Sistema: $deviceInfo")
                                     Button(onClick = { hardwarePermissionLauncher.launch(arrayOf(
                                         Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT
