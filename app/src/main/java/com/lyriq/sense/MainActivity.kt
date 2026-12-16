@@ -467,7 +467,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     )) }) { Text("Autorizar e atualizar diagnóstico") }
                                     Text(audioInfo)
                                     Button(onClick = {
-                                        if (audioInfo.startsWith("Microfone ativo") || audioInfo.startsWith("Nível")) {
+                                        if (hardware.isAudioRunning) {
                                             hardware.stopAudio()
                                             audioInfo = "Microfone desligado"
                                         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
@@ -480,8 +480,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     }
                                     Text(nfcInfo)
                                     Button(onClick = {
-                                        nfcInfo = if (nfcInfo.startsWith("Leitor NFC ativo") ||
-                                            nfcInfo.startsWith("Tag detectada")) {
+                                        nfcInfo = if (hardware.isNfcReading) {
                                             hardware.stopNfc()
                                             "Leitor NFC desligado"
                                         } else hardware.startNfc()
