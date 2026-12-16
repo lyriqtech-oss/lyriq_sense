@@ -32,6 +32,8 @@ import android.telephony.CellInfoNr
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
+import kotlin.math.cos
+import kotlin.math.PI
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -305,6 +307,8 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
                         val rms = sqrt(energy / count) / 32768.0
                         emit("audio", JSONObject().put("rms_relative", rms)
                             .put("peak_relative", peak / 32768.0)
+                            .put("frequency_bands_hz", JSONArray(intArrayOf(125, 250, 500, 1000, 2000, 4000).toList()))
+                            .put("frequency_bands_relative", audioBands(samples, count, sampleRate))
                             .put("sample_rate_hz", sampleRate)
                             .put("elapsed_ns", SystemClock.elapsedRealtimeNanos()))
                     }
@@ -319,6 +323,28 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
             }
         }.apply { name = "lyriq-audio"; start() }
         return "Microfone ativo • nível relativo, não dB SPL"
+    }
+
+    /** Hann-windowed Goertzel magnitudes, relative to full-scale PCM (not calibrated SPL). */
+    private fun audioBands(samples: ShortArray, count: Int, sampleRate: Int): JSONArray {
+        val result = JSONArray()
+        if (count < 32) return result
+        for (hz in intArrayOf(125, 250, 500, 1000, 2000, 4000)) {
+            val omega = 2.0 * PI * hz / sampleRate
+            val coefficient = 2.0 * cos(omega)
+            var previous = 0.0
+            var beforePrevious = 0.0
+            for (i in 0 until count) {
+                val window = 0.5 * (1.0 - cos(2.0 * PI * i / (count - 1)))
+                val current = samples[i] * window + coefficient * previous - beforePrevious
+                beforePrevious = previous
+                previous = current
+            }
+            val power = previous * previous + beforePrevious * beforePrevious -
+                coefficient * previous * beforePrevious
+            result.put((2.0 * sqrt(power.coerceAtLeast(0.0)) / (count * 32768.0)).coerceIn(0.0, 1.0))
+        }
+        return result
     }
 
     @Synchronized
