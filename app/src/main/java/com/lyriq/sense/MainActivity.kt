@@ -20,6 +20,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -129,6 +134,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var sensors by mutableStateOf<List<Sensor>>(emptyList())
     private var disabledSensors by mutableStateOf<Set<String>>(emptySet())
     private var showSensorDetails by mutableStateOf(true)
+    private var section by mutableStateOf("Sensores")
     private var showGpsDetails by mutableStateOf(true)
     private var showDeviceDetails by mutableStateOf(true)
     private var selected by mutableStateOf<Sensor?>(null)
@@ -387,19 +393,43 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         sensors = manager.getSensorList(Sensor.TYPE_ALL)
             .sortedWith(compareBy({ it.name }, { it.type }))
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFC591FF),
+                onPrimary = Color(0xFF1C102A),
+                secondary = Color(0xFF89DDE9),
+                background = Color(0xFF0B0D14),
+                surface = Color(0xFF171A25),
+                onSurface = Color(0xFFF3F0FA)
+            )) {
                 Scaffold { padding ->
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Text("Lyriq Sense", style = MaterialTheme.typography.headlineMedium)
-                            Text("${sensors.count { sensorEnabled(it) }} de ${sensors.size} sensores ligados")
-                            TextButton(onClick = { showSensorDetails = !showSensorDetails }) {
-                                Text(if (showSensorDetails) "Ocultar detalhes dos sensores" else "Mostrar detalhes dos sensores")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("LYRIQ  /  SENSE", color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge)
+                                Text("Painel do dispositivo", style = MaterialTheme.typography.headlineMedium)
+                                Text("${sensors.count { sensorEnabled(it) }} sensores ligados de ${sensors.size} detectados",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (streamingRequested) "Transmissão: $mqttStatus" else "Modo local • sem transmissão",
+                                    color = MaterialTheme.colorScheme.secondary)
+                                Row(Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Sensores", "GPS", "Módulos", "MQTT", "Sessões").forEach { tab ->
+                                        FilterChip(selected = section == tab, onClick = { section = tab },
+                                            label = { Text(tab) })
+                                    }
+                                }
+                                if (section == "Sensores") {
+                                    TextButton(onClick = { showSensorDetails = !showSensorDetails }) {
+                                        Text(if (showSensorDetails) "Ocultar detalhes técnicos" else "Mostrar detalhes técnicos")
+                                    }
+                                }
                             }
                         }
+                        if (section == "GPS") {
                         item {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -426,6 +456,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 }
                             }
                         }
+                        }
+                        if (section == "Módulos") {
                         item {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -522,6 +554,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 }
                             }
                         }
+                        }
+                        if (section == "MQTT") {
                         item {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -553,6 +587,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 }
                             }
                         }
+                        }
+                        if (section == "Sessões") {
                         item {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -584,7 +620,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 Text("Exportar $name", Modifier.padding(16.dp))
                             }
                         }
-                        selected?.let { sensor ->
+                                                }
+                        if (section == "Sensores") {
+selected?.let { sensor ->
                             item {
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -654,6 +692,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
