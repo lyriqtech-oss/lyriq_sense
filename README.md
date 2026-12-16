@@ -21,7 +21,7 @@ O painel `server/dashboard.html` pode ser aberto diretamente no navegador, como 
 
 ## Painel de sensores no aplicativo
 
-A lista mostra todos os sensores expostos pelo Android. Toque em **Ver leitura** para abrir valores, unidade, frequência efetiva e gráfico local do primeiro canal. **Ligar/Desligar** controla a leitura e publicação MQTT daquele sensor; a escolha fica salva no aparelho. **Mostrar/Ocultar detalhes dos sensores** altera apenas a apresentação dos metadados. GPS, GNSS, câmera, microfone e NFC têm controles próprios. Desligar um sensor da lista não desliga esses módulos separados.
+A interface escura organiza o app nas abas **Sensores**, **GPS**, **Módulos**, **MQTT** e **Sessões**. Em Sensores, busque pelo nome ou tipo e filtre entre todos, ligados e desligados. A lista mostra todos os sensores expostos pelo Android. Toque em **Ver leitura** para abrir valores, unidade, frequência efetiva e gráfico local do primeiro canal. **Ligar/Desligar** controla a leitura e publicação MQTT daquele sensor; a escolha fica salva no aparelho. **Mostrar/Ocultar detalhes dos sensores** altera apenas a apresentação dos metadados. GPS, GNSS, câmera, microfone e NFC têm controles próprios. Desligar um sensor da lista não desliga esses módulos separados.
 
 ## Referência de inclinação
 
