@@ -460,13 +460,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                         }
                         }
                         if (section == "Módulos") {
-                        item {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Testes do dispositivo", style = MaterialTheme.typography.titleLarge)
-                                    Text("Ative cada fonte para verificar dados reais. O site recebe apenas leituras transmitidas por MQTT.")
-                                    Text("Câmera: $cameraInfo")
-                                    Text("Vídeo: $videoStatus • prévia JPEG via MQTT com câmera aberta")
+                            item {
+                                SensePanel("Imagem", "Câmera", if (cameraPreview) "Prévia ativa • envio JPEG com MQTT ligado" else "Prévia desligada") {
+                                    Text("Fotos JPEG e vídeo MP4 ficam no aparelho até serem enviados ou exportados.")
                                     Button(onClick = {
                                         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                                             hardwarePermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
@@ -474,54 +470,13 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                             cameraPreview = !cameraPreview
                                             if (!cameraPreview) { recording?.stop(); cameraController?.unbind() }
                                         }
-                                    }) { Text(if (cameraPreview) "Fechar câmera" else "Abrir câmera") }
-                                    if (photoStatus.isNotEmpty()) Text(photoStatus)
-                                    Text("Rede e rádio: $networkInfo")
-                                    Text(scanInfo)
-                                    Button(onClick = {
-                                        if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
-                                            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                                            scanPermissionLauncher.launch(arrayOf(
-                                                Manifest.permission.BLUETOOTH_SCAN,
-                                                Manifest.permission.ACCESS_FINE_LOCATION
-                                            ))
-                                        } else scanInfo = hardware.startBleScan()
-                                    }) { Text("Testar busca BLE (10 s)") }
-                                    Button(onClick = { scanInfo = hardware.scanWifi() }) { Text("Testar busca Wi-Fi") }
-                                    Button(onClick = {
-                                        hardwarePermissionLauncher.launch(arrayOf(
-                                            Manifest.permission.CAMERA,
-                                            Manifest.permission.BLUETOOTH_CONNECT,
-                                            Manifest.permission.READ_PHONE_STATE
-                                        ))
-                                    }) { Text("Atualizar rede móvel e permissões") }
-                                    Text("Sistema: $deviceInfo")
-                                    Button(onClick = { hardwarePermissionLauncher.launch(arrayOf(
-                                        Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT
-                                    )) }) { Text("Autorizar e atualizar diagnóstico") }
-                                    Text(audioInfo)
-                                    Button(onClick = {
-                                        if (hardware.isAudioRunning) {
-                                            hardware.stopAudio()
-                                            audioInfo = "Microfone desligado"
-                                        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                            PackageManager.PERMISSION_GRANTED) audioInfo = hardware.startAudio()
-                                        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }) { Text("Iniciar/parar microfone") }
-                                    Button(onClick = { audioInfo = hardware.startWavCapture() }) { Text("Gravar 10 s WAV local") }
-                                    if (lastAudio != null) Button(onClick = { audioExport.launch(lastAudio!!.name) }) {
-                                        Text("Exportar áudio WAV")
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (cameraPreview) "Fechar câmera" else "Abrir câmera")
                                     }
-                                    Text(nfcInfo)
-                                    Button(onClick = {
-                                        nfcInfo = if (hardware.isNfcReading) {
-                                            hardware.stopNfc()
-                                            "Leitor NFC desligado"
-                                        } else hardware.startNfc()
-                                    }) { Text("Iniciar/parar leitura NFC") }
+                                    if (photoStatus.isNotEmpty()) Text(photoStatus)
+                                    Text(videoStatus, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                        }
                         if (cameraPreview) {
                             item {
                                 AndroidView(
@@ -556,6 +511,69 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 }
                             }
                         }
+                            item {
+                                SensePanel("Som", "Microfone", if (hardware.isAudioRunning) "Captura ativa" else "Desligado") {
+                                    Text(audioInfo)
+                                    Button(onClick = {
+                                        if (hardware.isAudioRunning) {
+                                            hardware.stopAudio()
+                                            audioInfo = "Microfone desligado"
+                                        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                            PackageManager.PERMISSION_GRANTED) audioInfo = hardware.startAudio()
+                                        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (hardware.isAudioRunning) "Parar microfone" else "Iniciar microfone")
+                                    }
+                                    Button(onClick = { audioInfo = hardware.startWavCapture() },
+                                        modifier = Modifier.fillMaxWidth(), enabled = hardware.isAudioRunning) {
+                                        Text("Gravar amostra WAV de 10 s")
+                                    }
+                                    if (lastAudio != null) Button(onClick = { audioExport.launch(lastAudio!!.name) },
+                                        modifier = Modifier.fillMaxWidth()) { Text("Exportar áudio WAV") }
+                                }
+                            }
+                            item {
+                                SensePanel("Redes", "Conectividade", networkInfo) {
+                                    Text(scanInfo)
+                                    Button(onClick = {
+                                        if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
+                                            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                                            scanPermissionLauncher.launch(arrayOf(
+                                                Manifest.permission.BLUETOOTH_SCAN,
+                                                Manifest.permission.ACCESS_FINE_LOCATION
+                                            ))
+                                        } else scanInfo = hardware.startBleScan()
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Testar Bluetooth BLE") }
+                                    Button(onClick = { scanInfo = hardware.scanWifi() },
+                                        modifier = Modifier.fillMaxWidth()) { Text("Testar Wi-Fi") }
+                                    TextButton(onClick = {
+                                        hardwarePermissionLauncher.launch(arrayOf(
+                                            Manifest.permission.CAMERA,
+                                            Manifest.permission.BLUETOOTH_CONNECT,
+                                            Manifest.permission.READ_PHONE_STATE
+                                        ))
+                                    }) { Text("Atualizar rede móvel e permissões") }
+                                }
+                            }
+                            item {
+                                SensePanel("Proximidade", "NFC", nfcInfo) {
+                                    Button(onClick = {
+                                        nfcInfo = if (hardware.isNfcReading) {
+                                            hardware.stopNfc()
+                                            "Leitor NFC desligado"
+                                        } else hardware.startNfc()
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (hardware.isNfcReading) "Parar leitura NFC" else "Iniciar leitura NFC")
+                                    }
+                                }
+                            }
+                            item {
+                                SensePanel("Hardware", "Sistema", deviceInfo) {
+                                    TextButton(onClick = { hardwarePermissionLauncher.launch(arrayOf(
+                                        Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT
+                                    )) }) { Text("Atualizar diagnóstico") }
+                                }
+                            }
                         }
                         if (section == "MQTT") {
                         item {
