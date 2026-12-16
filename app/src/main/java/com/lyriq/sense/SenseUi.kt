@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 private val ink = Color(0xFF0A0B10)
 private val violet = Color(0xFFC895FA)
@@ -110,6 +111,7 @@ fun SenseSensorTile(
     selected: Boolean,
     details: Boolean,
     unit: String,
+    preview: SensorPreview?,
     onView: () -> Unit,
     onToggle: () -> Unit
 ) {
@@ -132,6 +134,21 @@ fun SenseSensorTile(
                     Text(if (enabled) "LIGADO" else "DESLIGADO",
                         color = if (enabled) Color(0xFF9DEBC9) else Color(0xFFFFB3C1),
                         style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (enabled) {
+                if (preview != null) {
+                    Text(preview.values.take(3).joinToString("  ·  ") {
+                        String.format(Locale.US, "%.3f", it)
+                    } + "  $unit", color = Color(0xFFF5E6FF),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("AO VIVO  ·  precisão ${preview.accuracy}", color = Color(0xFF8CE0BA),
+                        style = MaterialTheme.typography.labelSmall)
+                } else {
+                    Text(if (sensor.reportingMode == Sensor.REPORTING_MODE_ONE_SHOT)
+                        "Disparo único • toque em Ver leitura" else "Aguardando amostra ou permissão",
+                        color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (details) {
