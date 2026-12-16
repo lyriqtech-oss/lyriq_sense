@@ -19,6 +19,10 @@ O app inicia sem login, servidor ou internet. O trajeto GPS recente é salvo em 
 
 O painel `server/dashboard.html` pode ser aberto diretamente no navegador, como arquivo local, sem instalar ou iniciar o servidor. Use **Abrir CSV ou JSONL** para visualizar sessões exportadas do app ou arquivos recebidos anteriormente. O navegador lê o arquivo escolhido apenas na própria máquina. Sem conexão com o telefone, não existe prévia remota ao vivo; os dados mostrados são os dados reais do arquivo.
 
+## Painel de sensores no aplicativo
+
+A lista mostra todos os sensores expostos pelo Android. Toque em **Ver leitura** para abrir valores, unidade, frequência efetiva e gráfico local do primeiro canal. **Ligar/Desligar** controla a leitura e publicação MQTT daquele sensor; a escolha fica salva no aparelho. **Mostrar/Ocultar detalhes dos sensores** altera apenas a apresentação dos metadados. GPS, GNSS, câmera, microfone e NFC têm controles próprios. Desligar um sensor da lista não desliga esses módulos separados.
+
 ## Referência de inclinação
 
 Selecione o acelerômetro ou um sensor de vetor de rotação na lista. Mantenha o aparelho parado na posição desejada e toque em **Definir posição atual como zero**. O app salva a referência separadamente para cada tipo de sensor, exibe os ângulos relativos e publica `orientation` via MQTT com `reference_set` e `[yaw, pitch, roll]` em graus (`yaw` é `null` para o acelerômetro). **Limpar referência** restaura a leitura sem zero relativo. Isso ajusta o referencial de exibição, não recalibra os componentes físicos do telefone nem corrige a bússola.
