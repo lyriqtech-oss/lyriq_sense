@@ -578,19 +578,25 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             }
                         }
                         if (section == "MQTT") {
-                        item {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Transmissão MQTT", style = MaterialTheme.typography.titleLarge)
-                                    Text("Envio em tempo real dos sensores contínuos e GPS enquanto o app está aberto.")
-                                    OutlinedTextField(brokerHost, { brokerHost = it }, label = { Text("Broker da VPS (domínio ou IP)") }, singleLine = true)
-                                    OutlinedTextField(brokerPort, { brokerPort = it }, label = { Text("Porta TLS") }, singleLine = true)
-                                    OutlinedTextField(brokerTopic, { brokerTopic = it }, label = { Text("Tópico base") }, singleLine = true)
-                                    OutlinedTextField(brokerUser, { brokerUser = it }, label = { Text("Usuário") }, singleLine = true)
+                            item {
+                                SensePanel("Conexão segura", "Broker MQTT", "Configure o destino na VPS. A transmissão usa somente 4G/5G.") {
+                                    OutlinedTextField(brokerHost, { brokerHost = it },
+                                        label = { Text("Domínio ou IP do broker") }, singleLine = true,
+                                        modifier = Modifier.fillMaxWidth())
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OutlinedTextField(brokerPort, { brokerPort = it },
+                                            label = { Text("Porta TLS") }, singleLine = true,
+                                            modifier = Modifier.weight(1f))
+                                        OutlinedTextField(brokerTopic, { brokerTopic = it },
+                                            label = { Text("Tópico base") }, singleLine = true,
+                                            modifier = Modifier.weight(2f))
+                                    }
+                                    OutlinedTextField(brokerUser, { brokerUser = it },
+                                        label = { Text("Usuário") }, singleLine = true,
+                                        modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(brokerPassword, { brokerPassword = it },
                                         label = { Text("Senha") }, visualTransformation = PasswordVisualTransformation(),
-                                        singleLine = true)
-                                    Text("$mqttStatus • pendentes: ${mqtt.pendingCount} • descartadas: ${mqtt.droppedCount}")
+                                        singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = {
                                         if (streamingRequested) {
                                             stopStreaming()
@@ -605,10 +611,19 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                                 else mobilePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                                             }
                                         }
-                                    }) { Text(if (streamingRequested) "Parar transmissão" else "Transmitir só por 4G/5G") }
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (streamingRequested) "Parar transmissão" else "Transmitir só por 4G/5G")
+                                    }
                                 }
                             }
-                        }
+                            item {
+                                SensePanel("Diagnóstico", "Estado da transmissão", mqttStatus) {
+                                    Text("Na fila: ${mqtt.pendingCount}  •  descartadas: ${mqtt.droppedCount}",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("As leituras locais continuam disponíveis sem internet.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                         if (section == "Sessões") {
                         item {
