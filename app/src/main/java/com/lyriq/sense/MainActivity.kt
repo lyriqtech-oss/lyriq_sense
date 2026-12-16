@@ -36,6 +36,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -401,8 +403,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                 secondary = Color(0xFF89DDE9),
                 background = Color(0xFF0B0D14),
                 surface = Color(0xFF171A25),
-                onSurface = Color(0xFFF3F0FA)
-            )) {
+                onSurface = Color(0xFFF3F0FA),
+                onSurfaceVariant = Color(0xFFADB0C1),
+                outline = Color(0xFF3D3C4A)
+            ), shapes = Shapes(medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))) {
                 Scaffold { padding ->
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 20.dp),
