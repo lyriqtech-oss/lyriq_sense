@@ -638,8 +638,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             }
 selected?.let { sensor ->
                             item {
-                                Card(Modifier.fillMaxWidth()) {
+                                Card(Modifier.fillMaxWidth(),
+                                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF231D31)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6A4C83))) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("LEITURA EM FOCO", color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelMedium)
                                         Text(sensor.name, style = MaterialTheme.typography.titleLarge)
                                         if (showSensorDetails) {
                                             Text("Fabricante: ${sensor.vendor} • tipo: ${sensor.stringType}")
