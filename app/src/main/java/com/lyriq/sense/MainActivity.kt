@@ -78,6 +78,8 @@ import androidx.camera.core.ImageProxy
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.height
 
+data class SensorPreview(val values: List<Float>, val accuracy: Int, val elapsedNs: Long)
+
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
     private lateinit var orientationCalibration: OrientationCalibration
@@ -135,6 +137,19 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     }
     private var sensors by mutableStateOf<List<Sensor>>(emptyList())
     private var disabledSensors by mutableStateOf<Set<String>>(emptySet())
+    private var sensorPreviews by mutableStateOf<Map<String, SensorPreview>>(emptyMap())
+    private val previewLastNs = mutableMapOf<String, Long>()
+    private val overviewListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val key = sensorKey(event.sensor)
+            if (!sensorEnabled(event.sensor) || section != "Sensores") return
+            val last = previewLastNs[key] ?: 0L
+            if (event.timestamp - last < 200_000_000L) return
+            previewLastNs[key] = event.timestamp
+            sensorPreviews = sensorPreviews + (key to SensorPreview(event.values.toList(), event.accuracy, event.timestamp))
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private var showSensorDetails by mutableStateOf(true)
     private var section by mutableStateOf("Sensores")
     private var sensorSearch by mutableStateOf("")
@@ -416,7 +431,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             SenseHero(sensors.count { sensorEnabled(it) }, sensors.size,
                                 streamingRequested, mqttStatus)
                         }
-                        item { SenseNavigation(section) { section = it } }
+                        item { SenseNavigation(section) { section = it; registerOverviewSensors() } }
                         item {
                             SenseSectionTitle(section, when (section) {
                                 "Sensores" -> "Explore as leituras e escolha o que fica ativo."
@@ -736,7 +751,7 @@ selected?.let { sensor ->
                             (sensorFilter == "Todos" || (sensorFilter == "Ligados") == sensorEnabled(sensor))
                         }) { sensor ->
                             SenseSensorTile(sensor, sensorEnabled(sensor), selected == sensor,
-                                showSensorDetails, sensorUnit(sensor.type),
+                                showSensorDetails, sensorUnit(sensor.type), sensorPreviews[sensorKey(sensor)],
                                 onView = { select(sensor) }, onToggle = { toggleSensor(sensor) })
                         }
                         }
@@ -964,6 +979,7 @@ selected?.let { sensor ->
     override fun onStart() {
         super.onStart()
         selected?.let(::registerSensor)
+        registerOverviewSensors()
         startLocation()
     }
 
@@ -988,6 +1004,18 @@ selected?.let { sensor ->
 
     private fun sensorEnabled(sensor: Sensor) = sensorKey(sensor) !in disabledSensors
 
+    private fun registerOverviewSensors() {
+        manager.unregisterListener(overviewListener)
+        if (section != "Sensores" || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        sensors.filter { sensorEnabled(it) && (it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
+            it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE) }.forEach { sensor ->
+            if (sensor.type in listOf(Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR) &&
+                checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) return@forEach
+            try { manager.registerListener(overviewListener, sensor, 200_000) }
+            catch (_: SecurityException) { /* Show unavailable until permission is granted. */ }
+        }
+    }
+
     private fun toggleSensor(sensor: Sensor) {
         val key = sensorKey(sensor)
         disabledSensors = if (key in disabledSensors) disabledSensors - key else disabledSensors + key
@@ -998,6 +1026,9 @@ selected?.let { sensor ->
             manager.cancelTriggerSensor(triggerListener, sensor)
             selected = null
         }
+        sensorPreviews = sensorPreviews - key
+        previewLastNs.remove(key)
+        registerOverviewSensors()
         if (mqtt.isRunning) registerStreamSensors()
     }
 
@@ -1052,6 +1083,7 @@ selected?.let { sensor ->
     }
 
     override fun onStop() {
+        manager.unregisterListener(overviewListener)
         manager.unregisterListener(this)
         manager.cancelTriggerSensor(triggerListener, selected)
         stopStreaming()
