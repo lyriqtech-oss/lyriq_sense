@@ -626,38 +626,43 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             }
                         }
                         if (section == "Sessões") {
-                        item {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Sessões", style = MaterialTheme.typography.titleLarge)
-                                    Text(sessionName?.let { "Gravando: $it • ${sessions.sampleCount} amostras" }
-                                        ?: "Nenhuma gravação ativa")
+                            item {
+                                SensePanel("Registro local", "Sessão de sensores",
+                                    sessionName?.let { "Gravando $it • ${sessions.sampleCount} amostras" }
+                                        ?: "Nenhuma gravação ativa") {
                                     Button(onClick = {
                                         if (sessions.isRecording) {
                                             sessions.stop()
                                             sessionName = null
                                             savedSessions = sessions.list()
                                         } else {
-                                            try {
-                                                sessionName = sessions.start()
-                                            } catch (error: Exception) {
+                                            try { sessionName = sessions.start() }
+                                            catch (error: Exception) {
                                                 message = "Falha ao iniciar: ${error.localizedMessage}"
                                             }
                                         }
-                                    }) { Text(if (sessionName == null) "Iniciar gravação" else "Finalizar gravação") }
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (sessionName == null) "Iniciar gravação" else "Finalizar gravação")
+                                    }
                                     if (message.isNotEmpty()) Text(message)
                                 }
                             }
-                        }
-                        items(savedSessions) { name ->
-                            Card(Modifier.fillMaxWidth().clickable {
-                                pendingExport = name
-                                exportLauncher.launch(name)
-                            }) {
-                                Text("Exportar $name", Modifier.padding(16.dp))
+                            if (savedSessions.isNotEmpty()) item {
+                                SenseSectionTitle("Arquivos salvos", "Toque para exportar uma sessão CSV.")
+                            }
+                            items(savedSessions) { name ->
+                                Card(Modifier.fillMaxWidth().clickable {
+                                    pendingExport = name
+                                    exportLauncher.launch(name)
+                                }) {
+                                    Column(Modifier.padding(18.dp)) {
+                                        Text(name, style = MaterialTheme.typography.titleMedium)
+                                        Text("Exportar sessão", color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
-                                                }
                         if (section == "Sensores") {
                             item {
                                 OutlinedTextField(value = sensorSearch, onValueChange = { sensorSearch = it },
