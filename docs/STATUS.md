@@ -4,7 +4,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 
 | Área do documento | Estado | O que existe / o que falta |
 | --- | --- | --- |
-| Descoberta SensorManager | Parcial | Lista dinâmica com controle persistente de leitura/envio por sensor, detalhe local de valores, frequência efetiva, gráfico do primeiro canal e unidades conhecidas; sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
+| Descoberta SensorManager | Parcial | Lista dinâmica com controle persistente de leitura/envio por sensor, prévia numérica local dos sensores contínuos/on-change ligados na aba Sensores, detalhe de valores, frequência efetiva, gráfico do primeiro canal e unidades conhecidas; sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
 | Movimento e orientação | Parcial | Valores brutos, roll/pitch aproximados pelo acelerômetro e yaw/pitch/roll de rotation vector quando disponível. O usuário pode definir e limpar o zero relativo por tipo de sensor; a referência persiste no app e a orientação relativa é enviada por MQTT. Faltam calibração física dos sensores, fusão própria, filtros e referenciais de coordenadas. |
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
 | GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Trajeto recente persiste em CSV privado; falta mapa offline e gestão de múltiplos trajetos. |
