@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.height
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
     private lateinit var orientationCalibration: OrientationCalibration
+    private val lastOrientationPublish = mutableMapOf<Int, Long>()
     private lateinit var locationManager: LocationManager
     private lateinit var sessions: SessionStore
     private lateinit var mqtt: MqttStreamer
@@ -108,6 +109,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             mqtt.publish(brokerTopic, "sensor", event.sensor.stringType, event.timestamp,
                 event.values.map { it.toDouble() }.toDoubleArray(), event.accuracy.toString())
             orientationCalibration.angles(event.sensor.type, event.values)?.let { raw ->
+                val previous = lastOrientationPublish[event.sensor.type] ?: 0L
+                if (event.timestamp - previous < 100_000_000L) return@let
+                lastOrientationPublish[event.sensor.type] = event.timestamp
                 val relative = orientationCalibration.relative(event.sensor.type, raw)
                 mqtt.publishPayload(brokerTopic, "orientation", JSONObject()
                     .put("sensor", event.sensor.stringType)
