@@ -40,6 +40,7 @@ class MqttStreamer(context: Context, private val onStatus: (String) -> Unit) {
         private set
 
     val isRunning: Boolean get() = running
+    val canAcceptFrame: Boolean get() = running && connected && !frameQueued.get()
     val droppedCount: Long get() = dropped.get()
     val pendingCount: Int get() = try { spool.count(destination) } catch (_: Exception) { 0 }
 
