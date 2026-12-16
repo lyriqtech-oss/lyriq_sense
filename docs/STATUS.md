@@ -5,7 +5,7 @@ Legenda: **implementado** = código presente e build Android passou; **parcial**
 | Área do documento | Estado | O que existe / o que falta |
 | --- | --- | --- |
 | Descoberta SensorManager | Parcial | Lista dinâmica, sensores contínuos/on-change e one-shot quando autorizados, frequências solicitadas 1–100 Hz, gráfico do primeiro canal e unidades conhecidas. Faltam gestão robusta de perda/amostras, calibração e mais frequências. |
-| Movimento e orientação | Parcial | Valores brutos, roll/pitch aproximados pelo acelerômetro e yaw/pitch/roll de rotation vector quando disponível. Faltam fusão própria, filtros, referência e coordenadas. |
+| Movimento e orientação | Parcial | Valores brutos, roll/pitch aproximados pelo acelerômetro e yaw/pitch/roll de rotation vector quando disponível. O usuário pode definir e limpar o zero relativo por tipo de sensor; a referência persiste no app e a orientação relativa é enviada por MQTT. Faltam calibração física dos sensores, fusão própria, filtros e referenciais de coordenadas. |
 | Modelo 3D | Pendente | Sem visualizador, quaternion ou horizonte artificial. |
 | GPS | Parcial | Posição, altitude, velocidade, direção, precisão, distância estimada, trajetória em memória e exportação GPX/KML. Trajeto recente persiste em CSV privado; falta mapa offline e gestão de múltiplos trajetos. |
 | GNSS | Parcial | Status por satélite, SVID, constelação, azimute, elevação, C/N0, uso no fix; callbacks de medidas brutas e NMEA. Faltam campos completos, integridade e suporte verificado no S24 FE. |
