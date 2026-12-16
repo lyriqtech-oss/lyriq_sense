@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var mqttStatus by mutableStateOf("Desconectado")
     private val streamListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
+            if (!sensorEnabled(event.sensor)) return
             mqtt.publish(brokerTopic, "sensor", event.sensor.stringType, event.timestamp,
                 event.values.map { it.toDouble() }.toDoubleArray(), event.accuracy.toString())
             orientationCalibration.angles(event.sensor.type, event.values)?.let { raw ->
@@ -126,6 +127,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
     private var sensors by mutableStateOf<List<Sensor>>(emptyList())
+    private var disabledSensors by mutableStateOf<Set<String>>(emptySet())
+    private var showSensorDetails by mutableStateOf(true)
+    private var showGpsDetails by mutableStateOf(true)
+    private var showDeviceDetails by mutableStateOf(true)
     private var selected by mutableStateOf<Sensor?>(null)
     private var values by mutableStateOf<List<Float>>(emptyList())
     private var accuracy by mutableStateOf<Int?>(null)
@@ -377,6 +382,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         }
         updateHardware()
         savedSessions = sessions.list()
+        disabledSensors = getSharedPreferences("sensor_controls", MODE_PRIVATE)
+            .getStringSet("disabled", emptySet())?.toSet() ?: emptySet()
         sensors = manager.getSensorList(Sensor.TYPE_ALL)
             .sortedWith(compareBy({ it.name }, { it.type }))
         setContent {
@@ -818,6 +825,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private fun format(value: Double) = String.format(Locale.US, "%.4f", value)
 
     private fun select(sensor: Sensor) {
+        if (!sensorEnabled(sensor)) return
         manager.unregisterListener(this)
         manager.cancelTriggerSensor(triggerListener, selected)
         selected = sensor
@@ -875,9 +883,27 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         } catch (_: SecurityException) { false }
     }
 
+    private fun sensorKey(sensor: Sensor) = "${sensor.type}|${sensor.name}|${sensor.vendor}"
+
+    private fun sensorEnabled(sensor: Sensor) = sensorKey(sensor) !in disabledSensors
+
+    private fun toggleSensor(sensor: Sensor) {
+        val key = sensorKey(sensor)
+        disabledSensors = if (key in disabledSensors) disabledSensors - key else disabledSensors + key
+        getSharedPreferences("sensor_controls", MODE_PRIVATE).edit()
+            .putStringSet("disabled", disabledSensors.toSet()).apply()
+        if (!sensorEnabled(sensor) && selected == sensor) {
+            manager.unregisterListener(this)
+            manager.cancelTriggerSensor(triggerListener, sensor)
+            selected = null
+        }
+        if (mqtt.isRunning) registerStreamSensors()
+    }
+
     private fun registerStreamSensors() {
-        sensors.filter { it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
-            it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE }.forEach {
+        manager.unregisterListener(streamListener)
+        sensors.filter { sensorEnabled(it) && ( it.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
+            it.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE) }.forEach {
             try {
                 if (it.type !in listOf(Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR,
                         Sensor.TYPE_SIGNIFICANT_MOTION) ||
