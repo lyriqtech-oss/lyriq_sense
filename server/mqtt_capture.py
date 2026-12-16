@@ -34,7 +34,7 @@ def on_message(client, userdata, message):
         return
     try:
         data = json.loads(message.payload)
-        if not isinstance(data, dict) or data.get("schema") != 1 or data.get("source") not in ("sensor", "gps", "gnss", "gnss_raw", "nmea", "camera", "camera_event", "camera_frame", "camera_media", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "audio_error", "nfc"):
+        if not isinstance(data, dict) or data.get("schema") != 1 or data.get("source") not in ("sensor", "orientation", "gps", "gnss", "gnss_raw", "nmea", "camera", "camera_event", "camera_frame", "camera_media", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "audio_error", "nfc"):
             return
         device_id = data.get("device_id", "")
         if not isinstance(device_id, str) or not device_id or len(device_id) > 64 or not all(c.isalnum() or c == "-" for c in device_id):
