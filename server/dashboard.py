@@ -37,7 +37,7 @@ def on_message(client, userdata, message):
         if not isinstance(data, dict) or data.get("schema") != 1:
             return
         source = data.get("source")
-        if source not in {"sensor", "gps", "gnss", "gnss_raw", "nmea", "camera",
+        if source not in {"sensor", "orientation", "gps", "gnss", "gnss_raw", "nmea", "camera",
                           "camera_event", "camera_frame", "connectivity", "ble_scan", "wifi_scan", "device", "audio", "nfc"}:
             return
         entry = {"topic": message.topic, "message": data}
