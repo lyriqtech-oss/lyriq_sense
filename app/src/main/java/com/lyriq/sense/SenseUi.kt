@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -142,6 +143,27 @@ fun SenseSensorTile(
                 TextButton(onClick = onView, enabled = enabled) { Text("Ver leitura") }
                 TextButton(onClick = onToggle) { Text(if (enabled) "Desligar" else "Ligar") }
             }
+        }
+    }
+}
+
+@Composable
+fun SensePanel(
+    eyebrow: String,
+    title: String,
+    status: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF191B26)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF30313E))) {
+        Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Text(eyebrow.uppercase(), color = violet, style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold)
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold)
+            Text(status, color = muted, style = MaterialTheme.typography.bodySmall)
+            content()
         }
     }
 }
