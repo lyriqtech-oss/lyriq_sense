@@ -479,6 +479,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             }
                         if (cameraPreview) {
                             item {
+                                SensePanel("Prévia", "Câmera ao vivo", "Quadros JPEG pelo MQTT quando a transmissão está ativa") {
                                 AndroidView(
                                     factory = { context ->
                                         val controller = LifecycleCameraController(context)
@@ -508,6 +509,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 if (lastVideo != null) {
                                     Button(onClick = { videoExport.launch(lastVideo!!.name) }) { Text("Exportar vídeo") }
                                     Button(onClick = { mqtt.publishMedia(brokerTopic, lastVideo!!, "video/mp4") }) { Text("Reenviar MP4 por MQTT") }
+                                }
                                 }
                             }
                         }
