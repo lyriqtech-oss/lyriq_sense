@@ -73,6 +73,7 @@ import androidx.compose.foundation.layout.height
 
 class MainActivity : ComponentActivity(), SensorEventListener, LocationListener {
     private lateinit var manager: SensorManager
+    private lateinit var orientationCalibration: OrientationCalibration
     private lateinit var locationManager: LocationManager
     private lateinit var sessions: SessionStore
     private lateinit var mqtt: MqttStreamer
@@ -106,6 +107,17 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         override fun onSensorChanged(event: SensorEvent) {
             mqtt.publish(brokerTopic, "sensor", event.sensor.stringType, event.timestamp,
                 event.values.map { it.toDouble() }.toDoubleArray(), event.accuracy.toString())
+            orientationCalibration.angles(event.sensor.type, event.values)?.let { raw ->
+                val relative = orientationCalibration.relative(event.sensor.type, raw)
+                mqtt.publishPayload(brokerTopic, "orientation", JSONObject()
+                    .put("sensor", event.sensor.stringType)
+                    .put("elapsed_ns", event.timestamp)
+                    .put("reference_set", orientationCalibration.hasReference(event.sensor.type))
+                    .put("yaw_pitch_roll_degrees", JSONArray().apply {
+                        relative.forEach { put(if (it.isFinite()) it else JSONObject.NULL) }
+                    })
+                    .put("accuracy", event.accuracy))
+            }
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
@@ -119,6 +131,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var selectedSamples by mutableStateOf(0L)
     private var history by mutableStateOf<List<Float>>(emptyList())
     private var orientationText by mutableStateOf("Indisponível")
+    private var rawOrientation by mutableStateOf<List<Double>>(emptyList())
     private var distanceMeters by mutableStateOf(0f)
     private var previousLocation: Location? = null
     private val track = mutableListOf<Location>()
@@ -307,6 +320,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         manager = getSystemService(SENSOR_SERVICE) as SensorManager
+        orientationCalibration = OrientationCalibration(this)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sessions = SessionStore(this)
         restoreTrack()
@@ -995,25 +1009,22 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         values = event.values.toList()
         selectedSamples++
         event.values.firstOrNull()?.let { history = (history + it).takeLast(120) }
-        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3) {
-            val x = event.values[0].toDouble()
-            val y = event.values[1].toDouble()
-            val z = event.values[2].toDouble()
-            val roll = Math.toDegrees(kotlin.math.atan2(y, z))
-            val pitch = Math.toDegrees(kotlin.math.atan2(-x, kotlin.math.sqrt(y * y + z * z)))
-            orientationText = "roll ${format(roll)}° • pitch ${format(pitch)}° (acelerômetro)"
-        }
-        if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR ||
-            event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
-            val matrix = FloatArray(9)
-            val angles = FloatArray(3)
-            SensorManager.getRotationMatrixFromVector(matrix, event.values)
-            SensorManager.getOrientation(matrix, angles)
-            orientationText = "yaw ${format(Math.toDegrees(angles[0].toDouble()))}° • pitch ${format(Math.toDegrees(angles[1].toDouble()))}° • roll ${format(Math.toDegrees(angles[2].toDouble()))}°"
+        orientationCalibration.angles(event.sensor.type, event.values)?.let { raw ->
+            rawOrientation = raw.toList()
+            orientationText = orientationLabel(event.sensor.type, raw)
         }
         accuracy = event.accuracy
         sessions.append(event.timestamp, "sensor", event.sensor.stringType,
             event.values.joinToString(";"), event.accuracy.toString())
+    }
+
+    private fun orientationLabel(type: Int, raw: DoubleArray): String {
+        val relative = orientationCalibration.relative(type, raw)
+        val prefix = if (orientationCalibration.hasReference(type)) "Relativa à referência" else "Sem referência"
+        return if (type == Sensor.TYPE_ACCELEROMETER)
+            "$prefix • pitch ${format(relative[1])}° • roll ${format(relative[2])}° (acelerômetro)"
+        else
+            "$prefix • yaw ${format(relative[0])}° • pitch ${format(relative[1])}° • roll ${format(relative[2])}°"
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, newAccuracy: Int) {
