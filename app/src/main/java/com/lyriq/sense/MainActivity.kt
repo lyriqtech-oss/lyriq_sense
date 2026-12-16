@@ -589,7 +589,22 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                         Text("Frequência efetiva: ${frequency?.let { "${format(it)} Hz" } ?: "aguardando amostras"}")
                                         if (sensor.type in listOf(Sensor.TYPE_ACCELEROMETER,
                                                 Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR))
-                                            Text("Orientação: $orientationText")
+                                            Column {
+                                                Text("Orientação: $orientationText")
+                                                androidx.compose.foundation.layout.Row {
+                                                    TextButton(onClick = {
+                                                        if (rawOrientation.size == 3) {
+                                                            orientationCalibration.calibrate(sensor.type, rawOrientation.toDoubleArray())
+                                                            orientationText = orientationLabel(sensor.type, rawOrientation.toDoubleArray())
+                                                        }
+                                                    }, enabled = rawOrientation.size == 3) { Text("Definir posição atual como zero") }
+                                                    TextButton(onClick = {
+                                                        orientationCalibration.clear(sensor.type)
+                                                        if (rawOrientation.size == 3)
+                                                            orientationText = orientationLabel(sensor.type, rawOrientation.toDoubleArray())
+                                                    }) { Text("Limpar referência") }
+                                                }
+                                            }
                                         if (sensor.reportingMode != Sensor.REPORTING_MODE_ONE_SHOT) {
                                             androidx.compose.foundation.layout.Row {
                                                 listOf(1, 10, 20, 50, 100).forEach { hz ->
@@ -803,6 +818,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
         manager.cancelTriggerSensor(triggerListener, selected)
         selected = sensor
         selectedSamples = 0
+        rawOrientation = emptyList()
+        orientationText = "Indisponível"
         history = emptyList()
         values = emptyList()
         accuracy = null
