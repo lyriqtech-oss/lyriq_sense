@@ -395,7 +395,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                     ) {
                         item {
                             Text("Lyriq Sense", style = MaterialTheme.typography.headlineMedium)
-                            Text("${sensors.size} sensores acessíveis")
+                            Text("${sensors.count { sensorEnabled(it) }} de ${sensors.size} sensores ligados")
+                            TextButton(onClick = { showSensorDetails = !showSensorDetails }) {
+                                Text(if (showSensorDetails) "Ocultar detalhes dos sensores" else "Mostrar detalhes dos sensores")
+                            }
                         }
                         item {
                             Card(Modifier.fillMaxWidth()) {
@@ -587,11 +590,13 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text(sensor.name, style = MaterialTheme.typography.titleLarge)
-                                        Text("Fabricante: ${sensor.vendor} • tipo: ${sensor.stringType}")
-                                        Text("Resolução: ${sensor.resolution} • alcance: ${sensor.maximumRange}")
-                                        Text("Consumo informado: ${sensor.power} mA")
-                                        Text("Atraso mínimo: ${sensor.minDelay} µs • FIFO: ${sensor.fifoMaxEventCount}")
-                                        Text("Wake-up: ${if (sensor.isWakeUpSensor) "sim" else "não"}")
+                                        if (showSensorDetails) {
+                                            Text("Fabricante: ${sensor.vendor} • tipo: ${sensor.stringType}")
+                                            Text("Resolução: ${sensor.resolution} • alcance: ${sensor.maximumRange}")
+                                            Text("Consumo informado: ${sensor.power} mA")
+                                            Text("Atraso mínimo: ${sensor.minDelay} µs • FIFO: ${sensor.fifoMaxEventCount}")
+                                            Text("Wake-up: ${if (sensor.isWakeUpSensor) "sim" else "não"}")
+                                        }
                                         Text("Valores: ${if (values.isEmpty()) "aguardando amostra" else values.joinToString { format(it.toDouble()) }}")
                                         Text("Unidade: ${sensorUnit(sensor.type)}")
                                         SensorChart(history)
@@ -631,11 +636,23 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                             }
                         }
                         items(sensors) { sensor ->
-                            Card(Modifier.fillMaxWidth().clickable { select(sensor) }) {
-                                Column(Modifier.padding(16.dp)) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(sensor.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(sensor.stringType)
-                                    Text(sensor.vendor)
+                                    Text(if (sensorEnabled(sensor)) "Leitura ligada" else "Leitura desligada")
+                                    if (showSensorDetails) {
+                                        Text(sensor.stringType)
+                                        Text(sensor.vendor)
+                                        Text("Unidade: ${sensorUnit(sensor.type)} • modo: ${sensor.reportingMode}")
+                                    }
+                                    androidx.compose.foundation.layout.Row {
+                                        TextButton(onClick = { select(sensor) }, enabled = sensorEnabled(sensor)) {
+                                            Text("Ver leitura")
+                                        }
+                                        TextButton(onClick = { toggleSensor(sensor) }) {
+                                            Text(if (sensorEnabled(sensor)) "Desligar" else "Ligar")
+                                        }
+                                    }
                                 }
                             }
                         }
