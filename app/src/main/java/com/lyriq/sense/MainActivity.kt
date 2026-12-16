@@ -432,7 +432,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                                     Text("Testes do dispositivo", style = MaterialTheme.typography.titleLarge)
                                     Text("Ative cada fonte para verificar dados reais. O site recebe apenas leituras transmitidas por MQTT.")
                                     Text("Câmera: $cameraInfo")
-                                    Text("Vídeo: $videoStatus • prévia remota ainda indisponível")
+                                    Text("Vídeo: $videoStatus • prévia JPEG via MQTT com câmera aberta")
                                     Button(onClick = {
                                         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                                             hardwarePermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
