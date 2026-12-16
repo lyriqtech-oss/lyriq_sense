@@ -405,29 +405,25 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
             )) {
                 Scaffold { padding ->
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("LYRIQ  /  SENSE", color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelLarge)
-                                Text("Painel do dispositivo", style = MaterialTheme.typography.headlineMedium)
-                                Text("${sensors.count { sensorEnabled(it) }} sensores ligados de ${sensors.size} detectados",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (streamingRequested) "Transmissão: $mqttStatus" else "Modo local • sem transmissão",
-                                    color = MaterialTheme.colorScheme.secondary)
-                                Row(Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Sensores", "GPS", "Módulos", "MQTT", "Sessões").forEach { tab ->
-                                        FilterChip(selected = section == tab, onClick = { section = tab },
-                                            label = { Text(tab) })
-                                    }
-                                }
-                                if (section == "Sensores") {
-                                    TextButton(onClick = { showSensorDetails = !showSensorDetails }) {
-                                        Text(if (showSensorDetails) "Ocultar detalhes técnicos" else "Mostrar detalhes técnicos")
-                                    }
+                            SenseHero(sensors.count { sensorEnabled(it) }, sensors.size,
+                                streamingRequested, mqttStatus)
+                        }
+                        item { SenseNavigation(section) { section = it } }
+                        item {
+                            SenseSectionTitle(section, when (section) {
+                                "Sensores" -> "Explore as leituras e escolha o que fica ativo."
+                                "GPS" -> "Posição, trajetória e satélites disponíveis."
+                                "Módulos" -> "Teste câmera, áudio e conectividade."
+                                "MQTT" -> "Configure a transmissão segura pela rede móvel."
+                                else -> "Grave e exporte os dados locais."
+                            })
+                            if (section == "Sensores") {
+                                TextButton(onClick = { showSensorDetails = !showSensorDetails }) {
+                                    Text(if (showSensorDetails) "Ocultar detalhes técnicos" else "Mostrar detalhes técnicos")
                                 }
                             }
                         }
