@@ -345,8 +345,13 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                     lastAudio = File(File(filesDir, "audio"), data.optString("file_name"))
                     audioInfo = "WAV salvo no celular: ${lastAudio?.name}"
                 }
-                if (kind == "audio") audioInfo = "Nível RMS relativo: " +
-                    String.format(Locale.US, "%.3f", data.optDouble("rms_relative"))
+                if (kind == "audio") {
+                    val bands = data.optJSONArray("frequency_bands_relative")
+                    audioInfo = "RMS relativo: " + String.format(Locale.US, "%.3f", data.optDouble("rms_relative")) +
+                        if (bands != null && bands.length() == 6) "\n125/250/500/1k/2k/4k Hz: " +
+                            (0 until 6).joinToString(" / ") { String.format(Locale.US, "%.3f", bands.optDouble(it)) }
+                        else ""
+                }
                 if (kind == "nfc") nfcInfo = "Tag detectada • tecnologias: " + data.optInt("technology_count")
                 if (kind == "ble_scan" || kind == "wifi_scan")
                     scanInfo = "$kind: ${data.optInt("results")} resultados; melhor sinal ${data.optInt("strongest_rssi_dbm")} dBm"
