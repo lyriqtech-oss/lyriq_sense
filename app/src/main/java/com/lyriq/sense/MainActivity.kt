@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
     private var disabledSensors by mutableStateOf<Set<String>>(emptySet())
     private var showSensorDetails by mutableStateOf(true)
     private var section by mutableStateOf("Sensores")
+    private var sensorSearch by mutableStateOf("")
+    private var sensorFilter by mutableStateOf("Todos")
     private var showGpsDetails by mutableStateOf(true)
     private var showDeviceDetails by mutableStateOf(true)
     private var selected by mutableStateOf<Sensor?>(null)
@@ -622,6 +624,18 @@ class MainActivity : ComponentActivity(), SensorEventListener, LocationListener 
                         }
                                                 }
                         if (section == "Sensores") {
+                            item {
+                                OutlinedTextField(value = sensorSearch, onValueChange = { sensorSearch = it },
+                                    label = { Text("Buscar sensor") }, modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Todos", "Ligados", "Desligados").forEach { filter ->
+                                        FilterChip(selected = sensorFilter == filter,
+                                            onClick = { sensorFilter = filter },
+                                            label = { Text(filter) })
+                                    }
+                                }
+                            }
 selected?.let { sensor ->
                             item {
                                 Card(Modifier.fillMaxWidth()) {
@@ -672,7 +686,11 @@ selected?.let { sensor ->
                                 }
                             }
                         }
-                        items(sensors) { sensor ->
+                        items(sensors.filter { sensor ->
+                            (sensorSearch.isBlank() || sensor.name.contains(sensorSearch, ignoreCase = true) ||
+                                sensor.stringType.contains(sensorSearch, ignoreCase = true)) &&
+                            (sensorFilter == "Todos" || (sensorFilter == "Ligados") == sensorEnabled(sensor))
+                        }) { sensor ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(sensor.name, style = MaterialTheme.typography.titleMedium)
