@@ -687,25 +687,9 @@ selected?.let { sensor ->
                                 sensor.stringType.contains(sensorSearch, ignoreCase = true)) &&
                             (sensorFilter == "Todos" || (sensorFilter == "Ligados") == sensorEnabled(sensor))
                         }) { sensor ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(sensor.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(if (sensorEnabled(sensor)) "Leitura ligada" else "Leitura desligada")
-                                    if (showSensorDetails) {
-                                        Text(sensor.stringType)
-                                        Text(sensor.vendor)
-                                        Text("Unidade: ${sensorUnit(sensor.type)} • modo: ${sensor.reportingMode}")
-                                    }
-                                    androidx.compose.foundation.layout.Row {
-                                        TextButton(onClick = { select(sensor) }, enabled = sensorEnabled(sensor)) {
-                                            Text("Ver leitura")
-                                        }
-                                        TextButton(onClick = { toggleSensor(sensor) }) {
-                                            Text(if (sensorEnabled(sensor)) "Desligar" else "Ligar")
-                                        }
-                                    }
-                                }
-                            }
+                            SenseSensorTile(sensor, sensorEnabled(sensor), selected == sensor,
+                                showSensorDetails, sensorUnit(sensor.type),
+                                onView = { select(sensor) }, onToggle = { toggleSensor(sensor) })
                         }
                         }
                     }
