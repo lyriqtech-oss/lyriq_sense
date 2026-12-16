@@ -48,9 +48,11 @@ class HardwareModules(private val activity: Activity, private val emit: (String,
     private val nfc = NfcAdapter.getDefaultAdapter(activity)
     private var audioThread: Thread? = null
     @Volatile private var audioRunning = false
+    val isAudioRunning: Boolean get() = audioRunning
     private var wavBuffer: ByteArrayOutputStream? = null
     private var wavUntilNs = 0L
     private var nfcReading = false
+    val isNfcReading: Boolean get() = nfcReading
     private var bleScanning = false
     private var bleCount = 0
     private var bleStrongest = -127
